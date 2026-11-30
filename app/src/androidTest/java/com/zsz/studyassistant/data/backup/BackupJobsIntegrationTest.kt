@@ -3,7 +3,9 @@ package com.zsz.studyassistant.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -191,6 +193,31 @@ class BackupJobsIntegrationTest {
         waitForWorker()
         assertEquals("data.backupJob.success", BackupJobs.status(context).phaseKey)
         assertEquals(1, BackupRetention.folderSummary(context, AutoBackup.treeUri(context)!!).automatic)
+    }
+    @Test fun postTrimListingFailureKeepsVerifiedBackupSuccessful() = runBlocking {
+        val tree = AutoBackup.treeUri(context)!!
+        val phaseAtPostTrim = CompletableDeferred<String>()
+        TestBackupDocumentsProvider.beforeListing = {
+            if (BackupDocuments.knownSetNames(context, tree).isNotEmpty()) {
+                phaseAtPostTrim.complete(BackupJobs.status(context).phaseKey)
+                throw java.io.IOException("Synthetic post-trim listing failure")
+            }
+        }
+        try {
+            BackupJobs.enqueue(context, automatic = true, delay = 0)!!.result.get()
+            val id = java.util.UUID.fromString(prefs.getString("backup_job_work_id", null))
+            val finished = withTimeoutOrNull(20_000) {
+                WorkManager.getInstance(context).getWorkInfoByIdFlow(id).first {
+                    it != null && (it.state.isFinished || it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0)
+                }
+            }
+            assertEquals(WorkInfo.State.SUCCEEDED, finished?.state)
+            assertEquals("data.backupJob.success", withTimeoutOrNull(1_000) { phaseAtPostTrim.await() })
+            assertFalse(BackupJobs.status(context).active)
+            assertNull(BackupJobs.status(context).errorKey)
+            assertTrue(AutoBackup.lastBackupAt(context) > 0)
+        } finally { TestBackupDocumentsProvider.beforeListing = null }
+        assertEquals(1, BackupRetention.folderSummary(context, tree).automatic)
     }
     @Test fun workerSkipsAnAutomaticPlanWhenACompleteManualBackupAppearsBeforeExecution() = runBlocking {
         saveFolderBackup(System.currentTimeMillis(), false)

@@ -16,7 +16,7 @@ Developed by zsz with assistance from DeepSeek and GPT.
 ## Download the APK
 
 - **Android 16+** · [Download the latest stable release](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [Download the compatible release (v0.7.6.4_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.4_Compat)
+- **Android 9–15** · [Download the compatible release (v0.7.6.5_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
 - [Compatibility notes and history](../compatible/README.en.md)
 
 This entry is shared by both distributions. The technical details and history below describe mainline; see the compatibility notes above for its platform range and separate history.
@@ -63,22 +63,33 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 ## Version history
 
 
+### v0.7.6.5
+
+- ⬇️ Main can check the latest stable release when the release list request fails.
+- 🌐 Q&A times out on stalled progress and preserves finished replies if trailing usage data is cut off. Regenerate uses the current theme’s primary color.
+- 💬 Retry a failed practice follow-up from the original prompt. Error messages stay outside the conversation history.
+- 📷 Grading opens after its session is ready. Automatic backup records verified success before cleaning up older backups.
+- 📌 `versionCode` **153**.
+
 ### v0.7.6.4
 
 - 🌐 Q&A limits the time spent connecting and sending a request. A finished response can close promptly even when the final marker is missing.
 - 🔄 Regenerate sits beside the Thinking Process heading on the last answer.
 - 📚 The daily review plan avoids redundant reads when the review list refreshes.
+- 📌 `versionCode` **152**.
 
 ### v0.7.6.3
 
 - 🌐 Q&A detects connection failures and stalled replies sooner. Continuing generation opens a fresh connection.
 - 🔄 Use Regenerate at the top right of the last completed answer. The previous answer is kept until the new one finishes.
+- 📌 `versionCode` **151**.
 
 ### v0.7.6.2
 
 - 📖 Daily review and focused practice show saved OCR text for older graded questions. With two photos, the answer photo appears after reveal.
 - ⭐ Question bookmarks moved to the review toolbar. Thumbnails use read-only queries, with chunked reads for older records.
 - 🛠️ Updated the Android build tools, Compose, Lifecycle, CameraX and PDF dependencies.
+- 📌 `versionCode` **150**.
 
 ### v0.7.6.1
 
@@ -1022,7 +1033,7 @@ After validation and merging/pushing main, use `tools/release.ps1 start --versio
 
 ## API key and permissions
 
-Enter your own DeepSeek key in Settings → AI management → API settings. Manage your account in the [official console](https://platform.deepseek.com).
+Enter your own DeepSeek key in Settings → AI & solving → API & usage. Manage your account in the [official console](https://platform.deepseek.com).
 
 Features use network, camera, notifications, review alarms/boot recovery, background execution and package-install permissions. Image selection uses the system photo picker. No location, contacts or microphone permission is needed. Notifications, exact alarms and background operation depend on system grants and power policy.
 

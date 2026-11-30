@@ -293,6 +293,26 @@ def validate_release_assets(assets, files, complete=False):
         if digest != "sha256:" + sha256(path) or size != path.stat().st_size:
             raise ReleaseError("Uploaded release asset digest or size mismatch.")
 
+
+def archive_verified_asset(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() and not path.is_symlink():
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".archive-") as directory:
+            staged = Path(directory) / path.name
+            staged.write_bytes(data)
+            # Windows rename refuses to overwrite. POSIX needs a hard link for the same guarantee.
+            try:
+                if os.name == "nt":
+                    staged.rename(path)
+                else:
+                    os.link(staged, path)
+                return
+            except FileExistsError:
+                pass
+    if path.is_symlink() or not path.is_file() or sha256(path) != hashlib.sha256(data).hexdigest():
+        raise ReleaseError("Archive collision; existing file was not changed.")
+
+
 def command(args, *, root=ROOT, data=None, log=None, timeout=120, check=True):
     result = subprocess.run([str(a) for a in args], cwd=root, input=data, capture_output=True, timeout=timeout)
     if log:
@@ -1175,9 +1195,7 @@ class Release:
             public = self.download_uploaded_asset(asset, path)
             archive_name = signed.stem + "-update-manifest.json" if path.name == "update-manifest.json" else path.name
             archive = self.root / "history_apk" / archive_name
-            archive.parent.mkdir(parents=True, exist_ok=True)
-            if archive.exists() and sha256(archive) != sha256(path): raise ReleaseError("Archive collision; existing file was not changed.")
-            archive.write_bytes(public)
+            archive_verified_asset(archive, public)
             archives[path.name] = str(archive.relative_to(self.root))
         self.state.update(phase="archived", archived=archives[signed.name], archivedAssets=archives); self.save()
         return dict(version=version, phase="archived", url=release["html_url"], sha256=self.state["signedSha256"])

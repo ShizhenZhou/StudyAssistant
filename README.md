@@ -16,7 +16,7 @@
 ## 下载 APK
 
 - **Android 16+** · [下载最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下载兼容版 v0.7.6.4_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.4_Compat)
+- **Android 9–15** · [下载兼容版 v0.7.6.5_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
 - [兼容版说明与更新记录](docs/compatible/README.md)
 
 本文是两发行线共用入口；下方技术参数及历史记录以主线为准。兼容版的系统范围和独立更新汇总见上方说明。
@@ -63,22 +63,33 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM ·
 ## 版本记录
 
 
+### v0.7.6.5
+
+- ⬇️ 主线更新列表请求失败时仍可查询最新正式版。
+- 🌐 问答按有效进度判断超时，回答完成后可应对尾部用量数据截断。最后一条回答的「重新生成」使用主题主色。
+- 💬 同类题追问失败时可重试原提问，错误提示与会话内容分开。
+- 📷 批改会话建立成功后才跳转。自动备份先登记校验结果，再清理旧备份。
+- 📌 `versionCode` **153**.
+
 ### v0.7.6.4
 
 - 🌐 为问答连接和发送阶段设置等待上限。服务端已经结束回答时，即使缺少结束标记也能及时收尾。
 - 🔄 最后一条回答的「重新生成」与「思考过程」放到同一行。
 - 📚 减少今日复习计划的重复读取，加快复习列表刷新。
+- 📌 `versionCode` **152**.
 
 ### v0.7.6.3
 
 - 🌐 问答更快发现连接失败或迟迟未收到有效回复的情况。点「继续生成」时会重新建立连接。
 - 🔄 在最后一条完整回答的右上角添加「重新生成」。新回答完成后才替换旧回答。
+- 📌 `versionCode` **151**.
 
 ### v0.7.6.2
 
 - 📖 正式复习和专项练习显示旧批改记录的 OCR 题干。双图批改的作答图在揭晓后显示。
 - ⭐ 本题重点移到复习详情顶栏。错题缩略图改用只读查询，旧记录继续分段读取。
 - 🛠️ 更新 Android 构建工具、Compose、Lifecycle、CameraX 和 PDF 相关依赖。
+- 📌 `versionCode` **150**.
 
 ### v0.7.6.1
 
@@ -1088,7 +1099,7 @@ CI仅手动构建未签名APK及身份清单，不默认JVM、工具或设备测
 
 ## API Key 与权限
 
-在 设置 → AI 管理 → API 管理 填写自己的 DeepSeek Key，获取和账户管理见 [DeepSeek 官方控制台](https://platform.deepseek.com)。
+在 设置 → AI 与解题 → API 与用量 填写自己的 DeepSeek Key，获取和账户管理见 [DeepSeek 官方控制台](https://platform.deepseek.com)。
 
 按功能使用联网、相机、通知、复习闹钟/开机恢复、后台运行与应用安装权限；选图使用系统照片选择器。无需位置、通讯录或麦克风权限。通知、精确闹钟和后台保活受系统授权及省电策略影响。
 

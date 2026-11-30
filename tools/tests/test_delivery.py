@@ -118,6 +118,45 @@ class DeliveryTest(unittest.TestCase):
                 with self.assertRaises(release.ReleaseError):
                     coordinator.download_uploaded_asset(asset, path)
 
+    def test_verified_archive_is_atomic_and_idempotent(self):
+        data = b"verified fixture bytes"
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "history_apk" / "fixture.apk"
+            write_bytes = Path.write_bytes
+
+            def interrupted_write(temp, content):
+                write_bytes(temp, content[:4])
+                self.assertFalse(archive.exists())
+                raise OSError("interrupted archive write")
+
+            with patch.object(Path, "write_bytes", interrupted_write):
+                with self.assertRaisesRegex(OSError, "interrupted archive write"):
+                    release.archive_verified_asset(archive, data)
+            self.assertEqual([], list(archive.parent.iterdir()))
+
+            release.archive_verified_asset(archive, data)
+            self.assertEqual(data, archive.read_bytes())
+            os.utime(archive, (1_700_000_000, 1_700_000_000))
+            archived_at = archive.stat().st_mtime_ns
+            release.archive_verified_asset(archive, data)
+            self.assertEqual(archived_at, archive.stat().st_mtime_ns)
+            with self.assertRaisesRegex(release.ReleaseError, "Archive collision"):
+                release.archive_verified_asset(archive, b"different verified bytes")
+            self.assertEqual(data, archive.read_bytes())
+
+            concurrent = archive.with_name("concurrent.apk")
+
+            def write_with_racing_archive(temp, content):
+                written = write_bytes(temp, content)
+                write_bytes(concurrent, b"concurrent verified bytes")
+                return written
+
+            with patch.object(Path, "write_bytes", write_with_racing_archive):
+                with self.assertRaisesRegex(release.ReleaseError, "Archive collision"):
+                    release.archive_verified_asset(concurrent, data)
+            self.assertEqual(b"concurrent verified bytes", concurrent.read_bytes())
+            self.assertCountEqual([archive, concurrent], list(archive.parent.iterdir()))
+
     def manifest(self):
         return dict(schema=3, package="com.zsz.studyassistant", version="0.6.8.7", versionCode=88,
                     minSdk=36, targetSdk=37, commit="a"*40, buildUtc="20261030120000",

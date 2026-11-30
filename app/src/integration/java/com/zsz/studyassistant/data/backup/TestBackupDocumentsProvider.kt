@@ -19,10 +19,12 @@ class TestBackupDocumentsProvider : DocumentsProvider() {
         @Volatile var corruptReads = false
         @Volatile var returnExistingId: String? = null
         @Volatile var denyListing = false
+        @Volatile var beforeListing: (() -> Unit)? = null
         @Volatile var metadataFault: String? = null
         fun reset(context: Context) {
             check(context.packageName == "com.zsz.studyassistant.integration")
             writeGate = null; denyAccess = false; corruptReads = false; returnExistingId = null; denyListing = false; metadataFault = null
+            beforeListing = null
             File(context.filesDir, "saf-fixture").listFiles()?.filter { it.isFile }?.forEach { check(it.delete()) }
         }
     }
@@ -74,6 +76,7 @@ class TestBackupDocumentsProvider : DocumentsProvider() {
     }
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor {
         access(); require(parentDocumentId == "root")
+        beforeListing?.invoke()
         if (denyListing) throw java.io.IOException("Injected listing failure")
         return cursor(projection).also { out -> directory().listFiles()?.filter { it.isFile }?.forEach { row(out, it.name) } }
     }

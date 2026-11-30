@@ -349,15 +349,19 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val automatic = inputData.getBoolean("automatic", true)
         fun valid(): Boolean = p.getLong(prefix + "generation", 0) == generation && p.getString(prefix + "token", null) == token && AutoBackup.treeUri(c) == tree && (!automatic || AutoBackup.isEnabled(c))
         synchronized(BackupJobs) {
-            if (!valid()) return Result.success()
+            // WorkManager can restart the same request if it stopped during post-write retention.
+            if (!valid() || !p.getBoolean(prefix + "active", false)) return Result.success()
             p.edit().remove(prefix + "stop_reason").remove(prefix + "system_deferred").apply()
         }
         val coroutine = currentCoroutineContext()
         val started = android.os.SystemClock.elapsedRealtime()
         var bytesAt = 0L
-        val check: () -> Unit = {
+        fun checkActive() {
             coroutine.ensureActive()
             if (isStopped || !valid()) throw CancellationException("invalidated")
+        }
+        val check: () -> Unit = {
+            checkActive()
             // WorkManager's ordinary execution window is bounded; allow time to close streams.
             if (android.os.SystemClock.elapsedRealtime() - started > 7 * 60_000) throw Yield()
         }
@@ -412,18 +416,24 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             }
             check()
             state("data.backupJob.writing")
-            val result = BackupDocuments.writeSet(c, set, tree, automatic, check)
-            check()
-            if (!result.ok) throw BackupWriteException(result.errorKey ?: "data.autoBackup.storageFailed")
+            BackupDocuments.writeVerifiedSet(c, set, tree, automatic, check)
             synchronized(BackupJobs) {
-            check()
-            AutoBackup.markVerified(c, set.snapshotAt, tree)
-            p.edit().putString(prefix + "hash", set.contentHash).putString(prefix + "checked_day", AutoBackup.dayKey(System.currentTimeMillis()))
-                .putBoolean(prefix + "active", false).putString(prefix + "phase", "data.backupJob.success").remove(prefix + "error").commit()
-            BackupNotifications.clear(c)
-            BackupJobs.notifySuccess(automatic, set.snapshotAt)
+                checkActive()
+                AutoBackup.markVerified(c, set.snapshotAt, tree)
+                p.edit().putString(prefix + "hash", set.contentHash).putString(prefix + "checked_day", AutoBackup.dayKey(System.currentTimeMillis()))
+                    .putBoolean(prefix + "active", false).putString(prefix + "phase", "data.backupJob.success").remove(prefix + "error").commit()
+                BackupNotifications.clear(c)
+                BackupJobs.notifySuccess(automatic, set.snapshotAt)
             }
+            BackupDocuments.clearVerifiedCheckpoint(c, set.setId)
             workspace.deleteRecursively()
+            if (automatic) {
+                try {
+                    BackupDocuments.trimVerifiedSet(c, tree, set.setId, check)
+                } catch (_: Yield) {
+                    // Stop optional retention at the budget without retrying a verified backup.
+                }
+            }
             return Result.success()
         } catch (e: Yield) {
             // Budget yields have their own durable allowance. A phase that cannot finish

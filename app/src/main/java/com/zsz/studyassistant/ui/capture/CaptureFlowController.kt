@@ -18,7 +18,7 @@ internal class CaptureFlowController(
     private val scope: CoroutineScope,
     private val onUsageChanged: () -> Unit,
     private val persistCheckpoints: Boolean = true,
-    private val onComplete: (List<ByteArray>, Boolean, List<String?>) -> Unit
+    private val onComplete: (List<ByteArray>, Boolean, List<String?>) -> Boolean
 ) {
     private val ownedInputs = mutableSetOf<String>()
     private val rotations = mutableMapOf<String, Int>()
@@ -226,20 +226,23 @@ internal class CaptureFlowController(
     }
 
     /** 提交当前这张的框选结果：还有下一张就前进；否则凑够张数就进入解题/批改，不够就回拍摄界面 */
-    fun submitCropResult(bytes: ByteArray, correctedText: String? = null) {
-        if (rotating || currentCropPath == null) return
+    fun submitCropResult(bytes: ByteArray, correctedText: String? = null): Boolean {
+        if (rotating || currentCropPath == null) return false
+        val correction = correctedText?.trim()?.takeIf { it.isNotEmpty() }
+        if (cropIndex == cropPaths.lastIndex && cropResults.size + 1 >= cropExpect) {
+            return finishCropFlow(cropResults + bytes, cropCorrectedTexts + correction)
+        }
         selections[currentCropPath]?.cancelDetection()
         preview = null
         cropResults.add(bytes)
-        cropCorrectedTexts.add(correctedText?.trim()?.takeIf { it.isNotEmpty() })
+        cropCorrectedTexts.add(correction)
         if (cropIndex + 1 < cropPaths.size) {
             cropIndex += 1
-        } else if (cropResults.size < cropExpect) {
-            cropNeedsMore = true
         } else {
-            finishCropFlow()
+            cropNeedsMore = true
         }
-        if (cropPaths.isNotEmpty()) checkpointCaptureFlow()
+        checkpointCaptureFlow()
+        return true
     }
 
     /** 长按「整张图片」：把本批剩下的图片全部按整图提交 */
@@ -247,11 +250,16 @@ internal class CaptureFlowController(
         if (rotating || currentCropPath == null) return false
         // Commit the batch only after every input decoded; dropping one changes question/answer roles.
         val decoded = cropPaths.drop(cropIndex).map { decode(it)?.takeIf { bytes -> bytes.isNotEmpty() } ?: return false }
+        val corrections = List<String?>(decoded.size) { null }
+        if (cropResults.size + decoded.size >= cropExpect) {
+            return finishCropFlow(cropResults + decoded, cropCorrectedTexts + corrections)
+        }
         selections[currentCropPath]?.cancelDetection()
         cropResults.addAll(decoded)
-        cropCorrectedTexts.addAll(List(decoded.size) { null })
+        cropCorrectedTexts.addAll(corrections)
         cropIndex = cropPaths.size
-        if (cropResults.size < cropExpect) { cropNeedsMore = true; checkpointCaptureFlow() } else finishCropFlow()
+        cropNeedsMore = true
+        checkpointCaptureFlow()
         return true
     }
 
@@ -301,15 +309,15 @@ internal class CaptureFlowController(
         captureStartedAt = 0L
     }
 
-    private fun finishCropFlow() {
-        val imgs = cropResults.toList()
-        val correctedTexts = cropCorrectedTexts.toList()
+    private fun finishCropFlow(images: List<ByteArray>, correctedTexts: List<String?>): Boolean {
         val grade = cropGrade
         val identity = captureIdentity
+        // Keep the crop queue and selection available if the grading session cannot start.
+        if (grade && !onComplete(images, true, correctedTexts)) return false
         cancelCropFlow()
         captureIdentity = identity
-        if (imgs.isEmpty()) return
-        onComplete(imgs, grade, correctedTexts)
+        if (!grade) onComplete(images, false, correctedTexts)
+        return true
     }
 
     /** Swap the in-memory preview first; checkpoint orientation with the unchanged source, never a PNG. */

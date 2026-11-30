@@ -13,30 +13,39 @@
 A personal Android study assistant for photo/text questions, AI answers, a mistake notebook and review. No account system or developer-operated server.
 Developed by zsz with assistance from DeepSeek and GPT.
 
-> The compatibility edition targets **Android 9–15 (API 28–35)**. The current release is v0.7.6.4_Compat (versionCode 152). Upgrading from v0.6.7.9 requires a manual full-APK installation; subsequent updates stay on the compatibility channel. Main continues to target Android 16+ and retains GitHub Latest.
+> The compatibility edition targets **Android 9–15 (API 28–35)**. The current release is v0.7.6.5_Compat (versionCode 153). Upgrading from v0.6.7.9 requires a manual full-APK installation; subsequent updates stay on the compatibility channel. Main continues to target Android 16+ and retains GitHub Latest.
 
 [Study Assistant · README](../readme/README.en.md)
 
 ## Download the APK
 
 - **Android 16+** · [Download the latest stable release](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [Download the compatible release (v0.7.6.4_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.4_Compat)
+- **Android 9–15** · [Download the compatible release (v0.7.6.5_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
 
 [All releases](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## Version history
 
 
+### v0.7.6.5_Compat
+
+- 🌐 Q&A times out on stalled progress and preserves finished replies if trailing usage data is cut off. Regenerate uses the current theme’s primary color.
+- 💬 Retry a failed practice follow-up from the original prompt. Error messages stay outside the conversation history.
+- 📷 Grading opens after its session is ready. Automatic backup records verified success before cleaning up older backups.
+- 📌 `versionCode` **153**.
+
 ### v0.7.6.4_Compat
 
 - 🌐 Q&A limits the time spent connecting and sending a request. A finished response can close promptly even when the final marker is missing.
 - 🔄 Regenerate sits beside the Thinking Process heading on the last answer.
 - 📚 The daily review plan avoids redundant reads when the review list refreshes.
+- 📌 `versionCode` **152**.
 
 ### v0.7.6.3_Compat
 
 - 🌐 Q&A detects connection failures and stalled replies sooner. Continuing generation opens a fresh connection.
 - 🔄 Use Regenerate at the top right of the last completed answer. The previous answer is kept until the new one finishes.
+- 📌 `versionCode` **151**.
 
 ### v0.7.6.2_Compat
 
@@ -44,6 +53,7 @@ Developed by zsz with assistance from DeepSeek and GPT.
 - ⭐ Question bookmarks moved to the review toolbar. Thumbnails use read-only queries, with chunked reads for older records.
 - 🛠️ Updated the Android build tools, Compose, Lifecycle, CameraX and PDF dependencies.
 - ⬇️ When the GitHub Releases API is rate-limited or unreachable, the compatibility edition can find the full APK through the official update manifest. Hash and signature checks still apply.
+- 📌 `versionCode` **150**.
 
 ### v0.7.6_Compat
 

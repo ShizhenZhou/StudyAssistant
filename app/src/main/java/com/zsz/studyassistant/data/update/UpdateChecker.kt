@@ -683,11 +683,10 @@ object UpdateChecker {
         val parsed = mutableListOf<Pair<ReleaseInfo, List<JsonObject>>>()
         val listedCompatTags = mutableSetOf<String>()
         var complete = false
-        // Scope Compat list failures to pagination. The API can still serve a manifest attachment.
-        val listFailureScope = RELEASES_API.takeIf { distribution == "compat" }
+        // Ordinary pagination failures leave /latest and manifest requests available.
         for (page in 1..100) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val document = releaseDocument("$RELEASES_API?per_page=100&page=$page", session, listFailureScope) as? JsonArray
+            val document = releaseDocument("$RELEASES_API?per_page=100&page=$page", session, RELEASES_API) as? JsonArray
                 ?: break
             parsed += document.mapNotNull {
                 val release = it as? JsonObject ?: return@mapNotNull null

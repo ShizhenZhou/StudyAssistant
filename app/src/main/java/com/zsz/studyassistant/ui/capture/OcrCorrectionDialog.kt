@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 
 /** Owns one immutable crop. No request starts until the fee notice's explicit start action. */
 @Composable
-internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, onConfirm: (String) -> Boolean) {
     val s = LocalStrings.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -46,6 +46,7 @@ internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, o
     var restoring by remember { mutableStateOf(true) }
     var restored by remember { mutableStateOf(false) }
     var cacheFailed by remember { mutableStateOf(false) }
+    var submissionFailed by remember { mutableStateOf(false) }
     var retryAfter by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -159,6 +160,7 @@ internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, o
                         )
                     }
                 }
+                if (submissionFailed) Text(s["inputDraft.failed"], color = MaterialTheme.colorScheme.error)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onDismiss) { Text(s["common.cancel"]) }
@@ -229,7 +231,7 @@ internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, o
                             }
                         }) { Text(s[if (retryAfter > 0 || errorKey != null) "ocr.retry" else "ocr.start"]) }
                     } else {
-                        Button(enabled = canConfirm, onClick = { onConfirm(text.trim()) }) {
+                        Button(enabled = canConfirm, onClick = { submissionFailed = !onConfirm(text.trim()) }) {
                             Text(s["ocr.confirm"])
                         }
                     }

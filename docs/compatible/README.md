@@ -13,30 +13,39 @@
 个人自用安卓学习工具，用于拍照/图文提问、AI 解答、错题整理与复习，无账号体系或自有服务器。
 由 zsz 开发，DeepSeek 与 GPT 辅助编写。
 
-> 兼容版面向 **Android 9–15（API 28–35）**，当前版本为 v0.7.6.4_Compat（versionCode 152）。首次从 v0.6.7.9 升级需手动安装完整兼容包；之后只接收兼容版更新。主线继续支持 Android 16+，GitHub Latest 保留给主线。
+> 兼容版面向 **Android 9–15（API 28–35）**，当前版本为 v0.7.6.5_Compat（versionCode 153）。首次从 v0.6.7.9 升级需手动安装完整兼容包；之后只接收兼容版更新。主线继续支持 Android 16+，GitHub Latest 保留给主线。
 
 [Study Assistant · README](../../README.md)
 
 ## 下载 APK
 
 - **Android 16+** · [下载最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下载兼容版 v0.7.6.4_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.4_Compat)
+- **Android 9–15** · [下载兼容版 v0.7.6.5_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
 
 [全部历史版本](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 版本记录
 
 
+### v0.7.6.5_Compat
+
+- 🌐 问答按有效进度判断超时，回答完成后可应对尾部用量数据截断。最后一条回答的「重新生成」使用主题主色。
+- 💬 同类题追问失败时可重试原提问，错误提示与会话内容分开。
+- 📷 批改会话建立成功后才跳转。自动备份先登记校验结果，再清理旧备份。
+- 📌 `versionCode` **153**.
+
 ### v0.7.6.4_Compat
 
 - 🌐 为问答连接和发送阶段设置等待上限。服务端已经结束回答时，即使缺少结束标记也能及时收尾。
 - 🔄 最后一条回答的「重新生成」与「思考过程」放到同一行。
 - 📚 减少今日复习计划的重复读取，加快复习列表刷新。
+- 📌 `versionCode` **152**.
 
 ### v0.7.6.3_Compat
 
 - 🌐 问答更快发现连接失败或迟迟未收到有效回复的情况。点「继续生成」时会重新建立连接。
 - 🔄 在最后一条完整回答的右上角添加「重新生成」。新回答完成后才替换旧回答。
+- 📌 `versionCode` **151**.
 
 ### v0.7.6.2_Compat
 
@@ -44,6 +53,7 @@
 - ⭐ 本题重点移到复习详情顶栏。错题缩略图改用只读查询，旧记录继续分段读取。
 - 🛠️ 更新 Android 构建工具、Compose、Lifecycle、CameraX 和 PDF 相关依赖。
 - ⬇️ GitHub Releases API 限流或连接失败时，兼容版可通过官方更新清单发现完整 APK，并继续校验摘要和签名。
+- 📌 `versionCode` **150**.
 
 ### v0.7.6_Compat
 

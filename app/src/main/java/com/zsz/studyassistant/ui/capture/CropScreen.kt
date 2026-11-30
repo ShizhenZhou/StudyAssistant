@@ -191,12 +191,16 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
             try {
                 val bytes = withContext(Dispatchers.IO) { runCatching(encode).getOrNull() }
                 if (revision != flow.cropRevision) return@launch
-                if (bytes == null || bytes.isEmpty()) { imageFailed = true; return@launch }
-                if (all) {
+                if (bytes == null || bytes.size != (if (all) remaining.size else 1) || bytes.any { it.isEmpty() }) {
+                    imageFailed = true
+                    return@launch
+                }
+                val accepted = if (all) {
                     val byPath = remaining.zip(bytes).toMap()
-                    if (!flow.skipRemainingCrop { byPath[it] }) { imageFailed = true; return@launch }
+                    flow.skipRemainingCrop { byPath[it] }
                 } else flow.submitCropResult(bytes.single())
-                afterSubmit()
+                if (accepted) afterSubmit()
+                else if (flow.cropGrade) feedback.show(s["inputDraft.failed"], isError = true)
             } finally { submitting = false }
         }
     }
@@ -210,10 +214,13 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
             onConfirm = { correctedText ->
                 if (snapshot.revision == flow.cropRevision && flow.currentCropPath == path &&
                     flow.preview?.bitmap === bitmap && snapshot.selection == region.fraction) {
-                    ocrSnapshot = null
-                    flow.submitCropResult(snapshot.bytes, correctedText)
-                    afterSubmit()
-                }
+                    val accepted = flow.submitCropResult(snapshot.bytes, correctedText)
+                    if (accepted) {
+                        ocrSnapshot = null
+                        afterSubmit()
+                    }
+                    accepted
+                } else false
             }
         ) else LaunchedEffect(snapshot) { ocrSnapshot = null }
     }

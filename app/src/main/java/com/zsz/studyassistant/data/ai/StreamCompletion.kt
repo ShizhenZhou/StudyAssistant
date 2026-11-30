@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -51,18 +52,24 @@ internal suspend fun <T : Any> awaitStreamHeaders(
 private suspend fun <T> withStreamReadDeadline(
     cancelCall: () -> Unit,
     timeoutMillis: Long,
+    progressMillis: Long? = null,
     operation: suspend (markProgress: () -> Unit) -> T
 ): T = coroutineScope {
     val state = AtomicReference(StreamReadState.WAITING)
+    val progress = Channel<Unit>(Channel.CONFLATED)
     val alarm = launch(Dispatchers.Default) {
-        delay(timeoutMillis)
+        if (progressMillis == null) delay(timeoutMillis)
+        else {
+            var wait = timeoutMillis
+            while (withTimeoutOrNull(wait) { progress.receive() } != null) wait = progressMillis
+        }
         if (state.compareAndSet(StreamReadState.WAITING, StreamReadState.TIMED_OUT)) cancelCall()
     }
     fun finishWaiting() {
         if (state.compareAndSet(StreamReadState.WAITING, StreamReadState.FINISHED)) alarm.cancel()
     }
     val result = try {
-        operation(::finishWaiting)
+        operation { progress.trySend(Unit) }
     } catch (error: IOException) {
         finishWaiting()
         if (state.get() == StreamReadState.TIMED_OUT)
@@ -81,6 +88,7 @@ internal suspend fun readStreamChunks(
     completion: StreamCompletion,
     cancelCall: () -> Unit,
     firstProgressMillis: Long = 45_000,
+    idleProgressMillis: Long = 120_000,
     terminalGraceMillis: Long = 2_000,
     onChunk: suspend (StreamChunk) -> Unit
 ) {
@@ -92,7 +100,7 @@ internal suspend fun readStreamChunks(
         }
         return null
     }
-    withStreamReadDeadline(cancelCall, firstProgressMillis) { markProgress ->
+    withStreamReadDeadline(cancelCall, firstProgressMillis, idleProgressMillis) { markProgress ->
         while (!completion.hasTerminalStatus) {
             val chunk = nextChunk() ?: break
             val choice = chunk.choices.firstOrNull()
@@ -111,6 +119,10 @@ internal suspend fun readStreamChunks(
                     nextChunk()
                 } catch (_: IOException) {
                     currentCoroutineContext().ensureActive()
+                    break
+                } catch (error: StreamIncompleteException) {
+                    if (!completion.hasSuccessfulStop || error.messageKey != "err.streamInvalid") throw error
+                    // A truncated optional frame cannot invalidate the already finished reply.
                     break
                 } ?: break
                 onChunk(chunk)
@@ -131,6 +143,7 @@ class StreamCompletion(private val maxCharacters: Int = 4_000_000) {
     private var received = 0L
     private var serverError = false
     val hasTerminalStatus: Boolean get() = finishReason != null || serverError
+    val hasSuccessfulStop: Boolean get() = !serverError && finishReason == "stop"
     val canContinueLength: Boolean get() = !serverError && finishReason == "length"
     fun accept(payload: String): StreamChunk? {
         if (payload.isBlank()) return null

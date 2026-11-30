@@ -69,6 +69,7 @@ import kotlinx.coroutines.withContext
 fun GradeScreen(nav: NavHostController, vm: MainViewModel) {
     val context = LocalContext.current
     val s = LocalStrings.current
+    val feedback = LocalAppFeedback.current
     val imageScope = rememberCoroutineScope()
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -151,6 +152,16 @@ fun GradeScreen(nav: NavHostController, vm: MainViewModel) {
         }
         focusPoint?.let { fp -> FocusRing(center = fp, focused = focusDone) }
 
+        fun startGrade(question: ByteArray, answer: ByteArray?) {
+            if (vm.startGrade(question, answer)) {
+                questionBytes = null
+                awaitingAnswer = false
+                AppNav.openSolve(nav, AppNav.Origin.GRADE)
+            } else {
+                feedback.show(s["inputDraft.failed"], isError = true)
+            }
+        }
+
         // 统一处理一张图片：
         //  · 重做模式（B6）：这一张就是"我的手写作答" → 交给 vm 批改（题目来自刚才复习的那道题）
         //  · 单张：直接批改；两张：先存题目，再拍/选答案后批改
@@ -160,16 +171,14 @@ fun GradeScreen(nav: NavHostController, vm: MainViewModel) {
             if (redo) {
                 vm.submitRedoAnswer(bytes,
                     onReady = { AppNav.openSolve(nav, AppNav.Origin.GRADE) },
-                    onFailure = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() })
+                    onFailure = { feedback.show(it, isError = true) })
             } else if (doubleMode && questionBytes == null) {
                 questionBytes = bytes
                 awaitingAnswer = true
             } else {
                 val q = questionBytes ?: bytes
                 val ans = if (doubleMode) bytes else null
-                vm.startGrade(q, ans)
-                AppNav.openSolve(nav, AppNav.Origin.GRADE)
-                awaitingAnswer = false
+                startGrade(q, ans)
             }
         }
 
@@ -184,11 +193,7 @@ fun GradeScreen(nav: NavHostController, vm: MainViewModel) {
                     if (!screenActive.get()) return@launch
                     when {
                         picked == null -> vm.showError(s["camera.errRead"])
-                        picked.size >= 2 -> {
-                            vm.startGrade(picked[0], picked[1])
-                            AppNav.openSolve(nav, AppNav.Origin.GRADE)
-                            awaitingAnswer = false
-                        }
+                        picked.size >= 2 -> startGrade(picked[0], picked[1])
                         picked.size == 1 -> processImage(picked[0])
                     }
                 } finally { captureInFlight = false }

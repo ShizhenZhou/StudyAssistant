@@ -12,10 +12,40 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 class UpdateCompatibilityTest {
+    @Test fun mainLatestRecoversAfterPaginatedReleaseListFailureUnlessRateLimited() = runBlocking {
+        val releaseNotes = JsonPrimitive(inline())
+        val latest = """{"tag_name":"${release.tagName}","body":$releaseNotes,"assets":[
+            {"name":"${release.assetName}","size":${release.assetSize},"browser_download_url":"${release.assetUrl}"}]}"""
+        val firstPage = List(100) { "{}" }.joinToString(",", "[", "]")
+        for ((status, headers) in listOf(503 to emptyMap(), 403 to mapOf("X-RateLimit-Remaining" to "0"),
+            429 to emptyMap())) {
+            var page = 0
+            val result = fetchReleaseFixture(listHeaders = headers, distribution = "main") { endpoint ->
+                when (endpoint) {
+                    "releases" -> if (++page == 1) 200 to firstPage else status to ""
+                    "releases/latest" -> {
+                        assertEquals("A shared REST rate limit must suppress /latest", 503, status)
+                        200 to latest
+                    }
+                    else -> error("Unexpected endpoint: $endpoint")
+                }
+            }
+            assertEquals(2, page)
+            if (status == 503) {
+                assertEquals(release.tagName, result?.stable?.tagName)
+                assertEquals(78L, result?.stable?.versionCode)
+                assertFalse(result!!.historyComplete)
+                assertTrue(result.metadataTrusted)
+            } else {
+                assertNull(result)
+            }
+        }
+    }
+
     @Test fun compatStableAndBetaRecoverAfterReleaseListFailure() = runBlocking {
         val stableTag = "compat_v0.7.6_Compat"
         val betaTag = "v0.7.7_beta1_Compat"
-        val result = fetchCompatFixture { endpoint ->
+        val result = fetchReleaseFixture { endpoint ->
             when (endpoint) {
                 "releases" -> 503 to ""
                 "compat-update-hints.json" -> 200 to """{"schema":1,"stableTag":"$stableTag","betaTag":"$betaTag"}"""
@@ -38,7 +68,7 @@ class UpdateCompatibilityTest {
         val betaTag = "v0.7.7_beta1_Compat"
         val hints = """{"schema":1,"stableTag":"$stableTag","betaTag":"$betaTag"}"""
         for ((status, headers) in listOf(403 to mapOf("X-RateLimit-Remaining" to "0"), 429 to emptyMap())) {
-            val result = fetchCompatFixture(listHeaders = headers) { endpoint ->
+            val result = fetchReleaseFixture(listHeaders = headers) { endpoint ->
                 when (endpoint) {
                     "releases" -> status to ""
                     "compat-update-hints.json" -> 200 to hints
@@ -71,7 +101,7 @@ class UpdateCompatibilityTest {
         for (rejected in listOf(404 to "", 422 to "", 200 to "{broken",
             200 to compatRelease(tag, 148, draft = true), 200 to compatRelease("v0.7.6_Compat", 148),
             200 to compatRelease(tag, 148, digestMatches = false))) {
-            val result = fetchCompatFixture(UpdateTransport.Config(baseUrl = "https://mirror.example.com")) { endpoint ->
+            val result = fetchReleaseFixture(UpdateTransport.Config(baseUrl = "https://mirror.example.com")) { endpoint ->
                 when (endpoint) {
                     "releases" -> 200 to "[]"
                     "compat-update-hints.json" -> 200 to """{"schema":1,"stableTag":"$tag"}"""
@@ -99,7 +129,7 @@ class UpdateCompatibilityTest {
             manifest.replace("\"apkSize\":7", "\"apkSize\":0"),
             manifest.replace("a".repeat(64), "x".repeat(64))
         )) {
-            val result = fetchCompatFixture { endpoint ->
+            val result = fetchReleaseFixture { endpoint ->
                 when (endpoint) {
                     "releases", "releases/tags/$tag" -> 503 to ""
                     "compat-update-hints.json" -> 200 to """{"schema":1,"stableTag":"$tag"}"""
@@ -121,7 +151,7 @@ class UpdateCompatibilityTest {
             val listed = compatRelease(listedTag, 149, mandatory = true)
             val firstPage = List(99) { "{}" }.plus(listed).joinToString(",", "[", "]")
             var page = 0
-            val result = fetchCompatFixture { endpoint ->
+            val result = fetchReleaseFixture { endpoint ->
                 when (endpoint) {
                     "releases" -> if (++page == 1) 200 to firstPage else 503 to ""
                     "compat-update-hints.json" -> 200 to """{"schema":1,"stableTag":"$staleTag","betaTag":"$betaTag"}"""
@@ -144,7 +174,7 @@ class UpdateCompatibilityTest {
         val listed = compatRelease(listedTag, 149, mandatory = true)
         val firstPage = List(99) { "{}" }.plus(listed).joinToString(",", "[", "]")
         var page = 0
-        val result = fetchCompatFixture(UpdateTransport.Config(baseUrl = "https://mirror.example.com")) { endpoint ->
+        val result = fetchReleaseFixture(UpdateTransport.Config(baseUrl = "https://mirror.example.com")) { endpoint ->
             when (endpoint) {
                 "releases" -> if (++page == 1) 200 to firstPage else 503 to ""
                 "mirror/releases", "releases/tags/$mirroredTag", "releases/tags/$betaTag",
@@ -163,9 +193,10 @@ class UpdateCompatibilityTest {
         assertFalse(result.beta!!.mandatory)
     }
 
-    private suspend fun fetchCompatFixture(
+    private suspend fun fetchReleaseFixture(
         config: UpdateTransport.Config = UpdateTransport.Config(enabled = false),
         listHeaders: Map<String, String> = emptyMap(),
+        distribution: String = "compat",
         response: (String) -> Pair<Int, String>
     ): UpdateChecker.AvailableReleases? {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -181,7 +212,8 @@ class UpdateCompatibilityTest {
                     if (endpoint == "releases") listHeaders.forEach { (name, value) -> header(name, value) }
                 }.build()
         }.build()
-        return UpdateChecker.fetchAvailable(null, "compat", 35, config) { client }
+        val deviceSdk = if (distribution == "compat") 35 else 36
+        return UpdateChecker.fetchAvailable(null, distribution, deviceSdk, config) { client }
     }
 
     private fun compatManifest(tag: String, code: Int, beta: Boolean = false, mandatory: Boolean = false): String {

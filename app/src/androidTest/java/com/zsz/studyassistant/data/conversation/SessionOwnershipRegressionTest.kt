@@ -293,6 +293,38 @@ class SessionOwnershipRegressionTest {
         await { !model.similarBusy }
     }
 
+    @Test fun failedSimilarFollowupRetriesOriginalRequestWithoutAddingErrorToHistory() = runBlocking {
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val first = CompletableDeferred<List<DeepSeekMessage>>()
+        val retried = CompletableDeferred<List<DeepSeekMessage>>()
+        main {
+            state("similarQuestion", "fixture question")
+            state("similarAnswer", "standard answer")
+            model.similarChatRequest = { _, messages, _, delta ->
+                if (attempts.incrementAndGet() == 1) {
+                    first.complete(messages)
+                    delta("partial")
+                    throw java.net.SocketTimeoutException("Synthetic timeout")
+                }
+                retried.complete(messages)
+                "completed reply"
+            }
+            assertTrue(model.sendSimilar("fixture followup"))
+        }
+        await { withContext(Dispatchers.Main) { !model.similarBusy && model.similarFollowupError != null } }
+        main {
+            assertEquals(listOf("fixture followup"), model.similarMessages.map { it.content })
+            assertEquals("partial", model.similarFollowupPartial)
+            model.retrySimilarFollowup()
+        }
+        withTimeout(8000) { assertEquals(first.await(), retried.await()) }
+        await { withContext(Dispatchers.Main) { !model.similarBusy } }
+        main {
+            assertNull(model.similarFollowupError)
+            assertEquals(listOf("fixture followup", "completed reply"), model.similarMessages.map { it.content })
+        }
+    }
+
     @Test fun deletingSavedSimilarFollowupPersistsBeforeAnotherQuestionStarts() = runBlocking {
         val id = QuestionIdentity.create(10000)
         main {

@@ -3,6 +3,7 @@ package com.zsz.studyassistant.data
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -35,6 +36,14 @@ object BackupDocuments {
     }
 
     suspend fun writeSet(context: Context, set: BackupArchive.ArchiveSet, tree: Uri, automatic: Boolean, check: () -> Unit = {}): AutoBackup.Result = withContext(Dispatchers.IO) {
+        writeVerifiedSet(context, set, tree, automatic, check)
+        val pruned = if (automatic) trimVerifiedSet(context, tree, set.setId, check) else 0
+        check()
+        clearVerifiedCheckpoint(context, set.setId)
+        AutoBackup.Result(true, BackupNames.fileName(set.snapshotAt, automatic, 0, set.files.size), pruned)
+    }
+
+    internal suspend fun writeVerifiedSet(context: Context, set: BackupArchive.ArchiveSet, tree: Uri, automatic: Boolean, check: () -> Unit) = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val checkpointKey = PARTS + set.setId
         val checkpoint = runCatching { JSONObject(prefs(context).getString(checkpointKey, "{}")!!) }.getOrDefault(JSONObject())
@@ -98,11 +107,6 @@ object BackupDocuments {
             check()
             if (!prefs(context).edit().putString(LEDGER, sets.toString()).commit()) throw IOException("ledger")
             completed = true
-            // The actual folder, including validated legacy automatic backups, is authoritative.
-            val pruned = if (automatic) BackupRetention.postTrim(context, tree, set.setId, check) else 0
-            check()
-            prefs(context).edit().remove(checkpointKey).commit()
-            AutoBackup.Result(true, BackupNames.fileName(set.snapshotAt, automatic, 0, set.files.size), pruned)
         } finally {
             // Preserve completed verified volumes for resumable execution. Remove only newly created,
             // not-yet-checkpointed volumes. Never remove a returned pre-existing document ID.
@@ -113,6 +117,20 @@ object BackupDocuments {
             }
         }
     }
+
+    internal fun clearVerifiedCheckpoint(context: Context, setId: String) {
+        prefs(context).edit().remove(PARTS + setId).commit()
+    }
+
+    internal suspend fun trimVerifiedSet(context: Context, tree: Uri, setId: String, check: () -> Unit): Int = try {
+        BackupRetention.postTrim(context, tree, setId, check)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // The set is already verified. A later automatic backup can revisit retention.
+        0
+    }
+
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
     internal fun completedPartCount(context: Context, setId: String): Int = runCatching {
         JSONObject(prefs(context).getString(PARTS + setId, "{}")!!).optJSONArray("parts")?.length() ?: 0

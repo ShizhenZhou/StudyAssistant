@@ -105,6 +105,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
     val answer = vm.similarAnswer
     val revealed = vm.similarRevealed
     val followups = vm.similarMessages
+    val failedPartial = vm.similarFollowupPartial.takeUnless { vm.similarBusy }
     val followupBubbles = remember(followups) {
         followups.map { item ->
             ChatMsg(if (item.role == "assistant") "assistant" else "user", item.content, images = item.images.orEmpty())
@@ -113,6 +114,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
     val messages = remember(
         question, answer, s,
         followupBubbles,
+        failedPartial,
         revealed,
         vm.similarStreamingText,
         vm.similarBusy,
@@ -137,6 +139,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
                 add(ChatMsg("assistant", content))
             }
             addAll(followupBubbles)
+            failedPartial?.let { add(ChatMsg("assistant", it)) }
             // 追问中：把流式回复作为最后一条实时气泡；首字未到时显示「思考中…」
             if (vm.similarQuestion != null && vm.similarStreamingText != null) {
                 val live = vm.similarStreamingText!!
@@ -150,10 +153,11 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
     var selectedIndices by remember(sessionId, followups, revealed, vm.similarBusy) { mutableStateOf<Set<Int>>(emptySet()) }
     var showDeleteConfirm by remember(sessionId, followups, revealed, vm.similarBusy) { mutableStateOf(false) }
     // 只允许选择追问往返；题目和已展开的参考答案均为固定气泡。
-    val lockedIndices = remember(messages, revealed, answer) {
+    val lockedIndices = remember(messages, revealed, answer, failedPartial) {
         buildSet {
             messages.indexOfFirst { it.role == "assistant" }.takeIf { it >= 0 }?.let { add(it) }
             if (revealed && answer != null) add(messages.lastIndex)
+            if (failedPartial != null) add(messages.lastIndex - if (revealed && answer != null) 1 else 0)
         }
     }
 
@@ -316,6 +320,16 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
                             }
                         }
                     }
+                }
+            }
+            if (!editMode && !vm.similarBusy) vm.similarFollowupError?.let { detail ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(detail, Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = vm::retrySimilarFollowup) { Text(s["update.retry"]) }
                 }
             }
             // 底部：输入栏（与解题页同一组件：附图 + 公式键盘 + 图库 + 发送）

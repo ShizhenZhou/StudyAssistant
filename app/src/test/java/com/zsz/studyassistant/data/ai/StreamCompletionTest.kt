@@ -80,6 +80,36 @@ class StreamCompletionTest {
         assertTrue(error.isConnectionFailure())
     }
 
+    @Test(timeout = 5_000) fun heartbeatsCannotKeepAStartedStreamAlive() {
+        val pipe = okio.Pipe(2048)
+        pipe.sink.buffer().apply {
+            writeUtf8("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"first step\"}}]}\n: heartbeat\n")
+            flush()
+        }
+        var receivedProgress = false
+        assertThrows(java.net.SocketTimeoutException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                pipe.source.buffer().use { source ->
+                    readStreamChunks(source, StreamCompletion(), pipe::cancel,
+                        firstProgressMillis = 2_000, idleProgressMillis = 150) {
+                        receivedProgress = true
+                    }
+                }
+            }
+        }
+        assertTrue(receivedProgress)
+    }
+
+    @Test fun truncatedUsageDoesNotInvalidateStoppedAnswer() = kotlinx.coroutines.runBlocking {
+        val source = okio.Buffer().writeUtf8(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n" +
+                "data: {\"usage\":"
+        )
+        val completion = StreamCompletion()
+        readStreamChunks(source, completion, cancelCall = {}) { }
+        completion.requireComplete()
+    }
+
     @Test fun firstReasoningChunkRemovesStartupDeadline() = kotlinx.coroutines.runBlocking {
         val source = okio.Buffer().writeUtf8("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"step\"}}]}\n" +
             "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n")

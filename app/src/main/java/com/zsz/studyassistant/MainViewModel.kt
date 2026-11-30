@@ -942,8 +942,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal val captureFlow: com.zsz.studyassistant.ui.CaptureFlowController by lazy {
         com.zsz.studyassistant.ui.CaptureFlowController(getApplication(), viewModelScope, ::refreshUsage) { images, grade, corrections ->
             if (grade) startGrade(images[0], images.getOrNull(1), correctedTexts = corrections)
-            else if (corrections.any { !it.isNullOrBlank() }) solveDirect(ocrCorrectionText(corrections), images, fromCamera = true)
-            else if (images.size >= 2) solveWithImages(images) else solveWithImage(images[0])
+            else {
+                if (corrections.any { !it.isNullOrBlank() }) solveDirect(ocrCorrectionText(corrections), images, fromCamera = true)
+                else if (images.size >= 2) solveWithImages(images) else solveWithImage(images[0])
+                true
+            }
         }
     }
     internal var attachmentCropFlow by mutableStateOf<com.zsz.studyassistant.ui.CaptureFlowController?>(null)
@@ -974,7 +977,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         com.zsz.studyassistant.data.InputDraftStore.MAX_IMAGES_BYTES) {
                         owner.saveFailed = true
                         error = com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.failed"]
-                        return@CaptureFlowController
+                        return@CaptureFlowController true
                     }
                     owner.images.putAll(batch.zip(images))
                     batch.forEachIndexed { index, uri ->
@@ -984,6 +987,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     owner.attachments = owner.attachments + batch
                 }
+                true
             }.also { it.startCropFlow(imported.map { file -> file.absolutePath }, grade = false) }
             accepted = true
             return true
@@ -2951,8 +2955,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.questionPreviewOnce(qid)?.categoryId
                 }
                 if (binding !== sessionRecordBinding || redoQuestionId != qid || !redoMode) return@launch
-                startGradeText(text, answerBytes, redoFor = qid, questionImageKeys = originals, categoryId = subjectId)
-                onReady()
+                if (startGradeText(text, answerBytes, redoFor = qid, questionImageKeys = originals, categoryId = subjectId)) {
+                    onReady()
+                } else {
+                    onFailure(com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.failed"])
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (binding === sessionRecordBinding && redoMode) onFailure(friendlyError(e,
@@ -3024,6 +3031,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var similarSourceCategoryId: Long? = null
     private class SimilarProgress(val exercise: SimilarExerciseGeneration? = null, val raw: StringBuffer = StringBuffer())
     private var similarProgress: SimilarProgress? = null
+    private data class SimilarFollowup(val history: List<ChatItem>, val messages: List<DeepSeekMessage>)
+    private data class SimilarFollowupFailure(val request: SimilarFollowup, val detail: String, val partial: String)
+    private var similarFollowupFailure by mutableStateOf<SimilarFollowupFailure?>(null)
+    val similarFollowupError get() = similarFollowupFailure?.detail
+    val similarFollowupPartial get() = similarFollowupFailure?.partial?.takeIf { it.isNotBlank() }
     internal var similarQuestionRequest: suspend (Question, AiLang, Boolean, com.zsz.studyassistant.data.StreamOwner, suspend (String) -> Unit) -> StudyAssistant.SimilarResult =
         { question, lang, think, owner, delta -> StudyAssistant.generateSimilarQuestionStream(question, lang, owner, delta,
             customPrompt = promptForSubject(question.categoryId), thinkingEnabled = think) }
@@ -3037,6 +3049,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val kill = indices.filter { it in 1..similarMessages.size }.map { it - 1 }.toSet()
         if (kill.isNotEmpty()) {
             similarMessages = similarMessages.filterIndexed { i, _ -> i !in kill }
+            similarFollowupFailure = null
             persistSimilarConversation()
         }
     }
@@ -3050,6 +3063,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         similarQuestion = null
         similarAnswer = null
         similarMessages = emptyList()
+        similarFollowupFailure = null
         similarSavedQuestionId = null
         similarRevealed = false
         val request = similarQuestionRequest
@@ -3190,13 +3204,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val previous = similarMessages.map { it.copy(images = it.images?.toList()) }
         val answer = similarAnswer
         val system = StudyAssistant.systemMessage(aiLang, prompt)
+        runSimilarFollowup(onAccepted = onAccepted) {
+            try {
+                withContext(Dispatchers.Default) {
+                    val encoded = sources.map { bytes ->
+                        ensureActive()
+                        Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    }
+                    val history = previous + ChatItem(previous.size.toLong(), "user", txt.ifBlank { "[图片]" }, encoded)
+                    val messages = buildList {
+                        add(system)
+                        add(DeepSeekMessage("user", JsonPrimitive("题目：$qTitle")))
+                        answer?.takeIf { it.isNotBlank() }?.let { add(DeepSeekMessage("assistant", JsonPrimitive(it))) }
+                        addAll(chatMessages(history))
+                    }
+                    SimilarFollowup(history, messages)
+                }
+            } catch (_: OutOfMemoryError) {
+                currentCoroutineContext().ensureActive()
+                onFailure(encodingError)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onFailure(friendlyError(e, encodingError))
+                null
+            }
+        }
+        return true
+    }
+
+    fun retrySimilarFollowup() {
+        val failed = similarFollowupFailure ?: return
+        if (similarBusy || similarMessages !== failed.request.history) return
+        runSimilarFollowup(refreshConnections = true) { failed.request }
+    }
+
+    private fun runSimilarFollowup(
+        refreshConnections: Boolean = false,
+        onAccepted: () -> Unit = {},
+        prepare: suspend () -> SimilarFollowup?
+    ) {
         val mySeq = ++similarSeq
         similarStreamOwner?.cancel()
         similarJob?.cancel()
         val owner = com.zsz.studyassistant.data.StreamOwner()
         similarStreamOwner = owner
         similarBusy = true
-        val baseCount = previous.size + 1
         val request = similarChatRequest
         val progress = SimilarProgress()
         similarProgress = progress
@@ -3205,37 +3259,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val sb = progress.raw
             var lastEmit = 0L
             var answerCompleted = false
+            var accepted: SimilarFollowup? = null
             try {
-                val (history, msgs) = try {
-                    withContext(Dispatchers.Default) {
-                        val encoded = sources.map { bytes ->
-                            ensureActive()
-                            Base64.encodeToString(bytes, Base64.NO_WRAP)
-                        }
-                        val history = previous + ChatItem(previous.size.toLong(), "user", txt.ifBlank { "[图片]" }, encoded)
-                        val messages = buildList {
-                            add(system)
-                            add(DeepSeekMessage("user", JsonPrimitive("题目：$qTitle")))
-                            answer?.takeIf { it.isNotBlank() }?.let { add(DeepSeekMessage("assistant", JsonPrimitive(it))) }
-                            addAll(chatMessages(history))
-                        }
-                        history to messages
-                    }
-                } catch (_: OutOfMemoryError) {
-                    if (mySeq == similarSeq) onFailure(encodingError)
-                    return@launch
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (mySeq == similarSeq) onFailure(friendlyError(e, encodingError))
-                    return@launch
-                }
+                val followup = prepare() ?: return@launch
                 if (mySeq != similarSeq) return@launch
+                accepted = followup
+                val (history, msgs) = followup
                 similarMessages = history
+                similarFollowupFailure = null
                 similarStreamingText = ""
                 onAccepted()
                 com.zsz.studyassistant.data.AnswerForegroundService.start(app, owner.id)
                 val reply = withContext(Dispatchers.IO) {
+                    if (refreshConnections) com.zsz.studyassistant.data.ApiClient.evictIdleConnections()
                     val model = if (history.any { !it.images.isNullOrEmpty() }) StudyAssistant.MODEL_VISION else StudyAssistant.MODEL_TEXT
                     request(model, msgs, owner) { delta ->
                         sb.append(delta)
@@ -3252,30 +3288,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (mySeq == similarSeq) {
                     thinkingDone = true
                     similarStreamingText = null
-                    similarMessages = similarMessages + ChatItem(baseCount.toLong(), "assistant", reply)
-                    persistSimilarConversation()
+                    similarMessages = similarMessages + ChatItem(history.size.toLong(), "assistant", reply)
                     answerCompleted = true
+                    persistSimilarConversation()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (mySeq == similarSeq) {
-                    val partial = sb.toString()
+                val failed = accepted
+                if (mySeq == similarSeq && !answerCompleted && failed != null) {
                     similarStreamingText = null
-                    val aborted = e is CancellationException
-                    if (partial.isNotBlank() || !aborted) {
-                        similarMessages = similarMessages + ChatItem(
-                            baseCount.toLong(),
-                            "assistant",
-                            if (partial.isNotBlank()) partial + (if (e is com.zsz.studyassistant.data.StreamIncompleteException) "\n\n" + friendlyError(e, "") else "")
-                            else com.zsz.studyassistant.ui.stringsFor(uiLang).format("err.chatFailed", "msg" to friendlyError(e, ""))
-                        )
-                    }
+                    val fallback = com.zsz.studyassistant.ui.stringsFor(uiLang)["err.requestFailed"]
+                    similarFollowupFailure = SimilarFollowupFailure(failed, friendlyError(e, fallback), sb.toString())
                     persistSimilarConversation()
                 }
             } finally {
                 finishSimilarRequest(mySeq, owner, answerCompleted && currentCoroutineContext().isActive)
             }
         }
-        return true
     }
 
     private fun finishSimilarRequest(sequence: Long, owner: com.zsz.studyassistant.data.StreamOwner, completed: Boolean) {
@@ -3572,8 +3602,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * 开始批改（流式、全屏复用解题页）：把「题目图 [+ 我的作答图]」作为一条提问，
      * 批改结果流式追加；之后可继续带图追问。
      */
-    fun startGrade(questionBytes: ByteArray, answerBytes: ByteArray?, redoFor: QuestionId? = null, correctedTexts: List<String?> = emptyList()) {
-        if (!prepareSession(grade = true)) return
+    fun startGrade(questionBytes: ByteArray, answerBytes: ByteArray?, redoFor: QuestionId? = null,
+                   correctedTexts: List<String?> = emptyList()): Boolean {
+        if (!prepareSession(grade = true)) return false
         pendingRedoFor = redoFor
         val str = com.zsz.studyassistant.ui.stringsFor(uiLang)
         val imgs = buildList {
@@ -3592,14 +3623,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         chatItems = chatItems.dropLast(1) + chatItems.last().copy(ocrCorrections = correctedTexts)
         recordSolveSession("grade", create = true)
         gradeCall()
+        return true
     }
 
     /**
      * 手写重做：原题文字、可选题图和本次作答分别保留。
      */
-    fun startGradeText(questionText: String, answerBytes: ByteArray, redoFor: QuestionId? = null,
-                       questionImageKeys: List<String> = emptyList(), categoryId: Long? = null) {
-        if (!prepareSession(grade = true)) return
+    private fun startGradeText(questionText: String, answerBytes: ByteArray, redoFor: QuestionId? = null,
+                               questionImageKeys: List<String> = emptyList(), categoryId: Long? = null): Boolean {
+        if (!prepareSession(grade = true)) return false
         currentQuestionCategoryId = categoryId
         pendingRedoFor = redoFor
         val str = com.zsz.studyassistant.ui.stringsFor(uiLang)
@@ -3613,6 +3645,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         addItem("user", str["grade.label.answer"], encoded, gradePart = "answer")
         recordSolveSession("grade", create = true)
         gradeCall()
+        return true
     }
 
     private fun restoreGradeContext(grading: Boolean) {

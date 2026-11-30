@@ -13,30 +13,39 @@
 写真・テキスト質問、AI解答、誤答ノートと復習のための個人用Android学習アプリです。アカウント機能や開発者運営のサーバーはありません。
 zsz が DeepSeek と GPT の支援で開発。
 
-> 互換版は **Android 9–15（API 28–35）** 向けです。現在のバージョンは v0.7.6.4_Compat（versionCode 152）です。v0.6.7.9 からの初回更新は完全 APK の手動インストールが必要で、以後は互換版の更新のみを受け取ります。メインは引き続き Android 16+ 向けで、GitHub Latest もメイン用です。
+> 互換版は **Android 9–15（API 28–35）** 向けです。現在のバージョンは v0.7.6.5_Compat（versionCode 153）です。v0.6.7.9 からの初回更新は完全 APK の手動インストールが必要で、以後は互換版の更新のみを受け取ります。メインは引き続き Android 16+ 向けで、GitHub Latest もメイン用です。
 
 [Study Assistant · README](../readme/README.ja.md)
 
 ## APK のダウンロード
 
 - **Android 16+** · [最新の正式版をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [互換版 v0.7.6.4_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.4_Compat)
+- **Android 9–15** · [互換版 v0.7.6.5_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
 
 [過去のリリース一覧](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## バージョン履歴
 
 
+### v0.7.6.5_Compat
+
+- 🌐 回答の有効な進捗に応じて待ち時間を判定します。回答完了後に使用量データが途切れても回答を保持します。「再生成」にはテーマのプライマリーカラーを使います。
+- 💬 類題の追加質問に失敗した場合、元の質問を再試行できます。エラー表示は会話履歴から分離しました。
+- 📷 採点の準備ができてから画面を開きます。自動バックアップは検証済みの結果を記録してから古いバックアップを整理します。
+- 📌 `versionCode` **153**.
+
 ### v0.7.6.4_Compat
 
 - 🌐 質問の接続と送信に時間制限を設定しました。サーバーが回答を完了した後は、終了マーカーがなくても速やかに処理を終えます。
 - 🔄 最後の回答の「再生成」を思考過程の見出しと同じ行に配置しました。
 - 📚 今日の復習計画の読み込みを減らし、復習一覧の更新を軽くしました。
+- 📌 `versionCode` **152**.
 
 ### v0.7.6.3_Compat
 
 - 🌐 質問への回答時に、接続の失敗や応答の停止をより早く検出します。「生成を続ける」を選ぶと新しい接続を使います。
 - 🔄 最後まで生成した回答の右上に「再生成」を追加しました。新しい回答が完成すると、前の回答が置き換わります。
+- 📌 `versionCode` **151**.
 
 ### v0.7.6.2_Compat
 
@@ -44,6 +53,7 @@ zsz が DeepSeek と GPT の支援で開発。
 - ⭐ 問題の要点を復習詳細画面のツールバーに移動しました。サムネイルは読み取り専用のクエリを使い、古い記録は分割して読み込みます。
 - 🛠️ Android ビルドツール、Compose、Lifecycle、CameraX、PDF 関連の依存関係を更新しました。
 - ⬇️ GitHub Releases API のレート制限や接続障害時に、公式の更新マニフェストから完全版 APK を確認できます。ハッシュと署名の検証は引き続き行います。
+- 📌 `versionCode` **150**.
 
 ### v0.7.6_Compat
 
