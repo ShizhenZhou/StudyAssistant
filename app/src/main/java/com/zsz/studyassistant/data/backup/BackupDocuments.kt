@@ -18,6 +18,7 @@ object BackupDocuments {
     private const val LEDGER = "backup_job_sets"
     private const val PARTS = "backup_job_parts_"
     private data class Child(val id: String, val name: String, val size: Long)
+    private data class ManualVolume(val id: String, val name: String, val size: Long, val sha: String)
     private fun children(c: Context, tree: Uri): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val cursor = c.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE), null, null, null)
@@ -36,20 +37,23 @@ object BackupDocuments {
     }
 
     suspend fun writeSet(context: Context, set: BackupArchive.ArchiveSet, tree: Uri, automatic: Boolean, check: () -> Unit = {}): AutoBackup.Result = withContext(Dispatchers.IO) {
-        writeVerifiedSet(context, set, tree, automatic, check)
+        writeVerifiedSet(context, set, tree, automatic, check, discardIncompleteManual = !automatic)
         val pruned = if (automatic) trimVerifiedSet(context, tree, set.setId, check) else 0
         check()
         clearVerifiedCheckpoint(context, set.setId)
         AutoBackup.Result(true, BackupNames.fileName(set.snapshotAt, automatic, 0, set.files.size), pruned)
     }
 
-    internal suspend fun writeVerifiedSet(context: Context, set: BackupArchive.ArchiveSet, tree: Uri, automatic: Boolean, check: () -> Unit) = withContext(Dispatchers.IO) {
+    internal suspend fun writeVerifiedSet(context: Context, set: BackupArchive.ArchiveSet, tree: Uri, automatic: Boolean,
+        check: () -> Unit, discardIncompleteManual: Boolean = false) = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val checkpointKey = PARTS + set.setId
         val checkpoint = runCatching { JSONObject(prefs(context).getString(checkpointKey, "{}")!!) }.getOrDefault(JSONObject())
         val sameTree = checkpoint.optString("tree") == tree.toString()
         val parts = if (sameTree) checkpoint.optJSONArray("parts") ?: JSONArray() else JSONArray()
         val owned = mutableListOf<Uri>()
+        val verifiedManualVolumes = mutableListOf<ManualVolume>()
+        var finalVolumeStarted = parts.length() >= set.files.size
         var completed = false
         try {
             check()
@@ -58,8 +62,10 @@ object BackupDocuments {
             val finalParts = JSONArray()
             for ((index, file) in set.files.withIndex()) {
                 check()
+                if (index == set.files.lastIndex) finalVolumeStarted = true
                 val previous = parts.optJSONObject(index)
                 var uri: Uri? = null
+                var created: Uri? = null
                 if (previous != null && previous.optString("file") == file.name) {
                     val candidate = doc(tree, previous.getString("id"))
                     val valid = runCatching {
@@ -78,10 +84,20 @@ object BackupDocuments {
                     before.add(id)
                     owned.add(made)
                     uri = made
+                    created = made
                     BackupStreamCopy.writeAndVerify({ file.inputStream() }, { resolver.openOutputStream(made, "wt") }, { resolver.openInputStream(made) }, check)
                 }
-                val entry = JSONObject().put("id", DocumentsContract.getDocumentId(uri)).put("file", file.name)
-                    .put("length", file.length()).put("sha", hex(BackupStreamCopy.digest(file.inputStream(), check)))
+                val id = DocumentsContract.getDocumentId(uri)
+                val size = file.length()
+                val sha = hex(BackupStreamCopy.digest(file.inputStream(), check))
+                val entry = JSONObject().put("id", id).put("file", file.name).put("length", size).put("sha", sha)
+                if (discardIncompleteManual && !finalVolumeStarted && created != null) {
+                    val name = runCatching {
+                        resolver.query(created, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    }.getOrNull()
+                    if (!name.isNullOrEmpty()) verifiedManualVolumes.add(ManualVolume(id, name, size, sha))
+                }
                 finalParts.put(entry)
                 // Commit after every closed and verified volume. Unfinished volume is never reused.
                 check()
@@ -108,13 +124,32 @@ object BackupDocuments {
             if (!prefs(context).edit().putString(LEDGER, sets.toString()).commit()) throw IOException("ledger")
             completed = true
         } finally {
-            // Preserve completed verified volumes for resumable execution. Remove only newly created,
-            // not-yet-checkpointed volumes. Never remove a returned pre-existing document ID.
-            if (!completed) {
+            if (!completed && !discardIncompleteManual) {
+                // WorkManager backups may resume from completed volume checkpoints.
                 val persisted = runCatching { JSONObject(prefs(context).getString(checkpointKey, "{}")!!).optJSONArray("parts") }.getOrNull()
                 val saved = (0 until (persisted?.length() ?: 0)).map { persisted!!.getJSONObject(it).getString("id") }.toSet()
                 for (uri in owned) if (DocumentsContract.getDocumentId(uri) !in saved) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+            } else if (!completed && !finalVolumeStarted && verifiedManualVolumes.isNotEmpty()) {
+                // A manual export has no retry workspace. Only clean volumes created by this
+                // call whose identity and bytes still match, before a complete set can exist.
+                val removed = removeIncompleteManualVolumes(context, tree, verifiedManualVolumes)
+                if (removed == verifiedManualVolumes.size && parts.length() == 0 &&
+                    owned.size == verifiedManualVolumes.size) clearVerifiedCheckpoint(context, set.setId)
             }
+        }
+    }
+
+    private fun removeIncompleteManualVolumes(context: Context, tree: Uri, volumes: List<ManualVolume>): Int {
+        val listed = runCatching { children(context, tree).groupBy { it.id } }.getOrNull() ?: return 0
+        val resolver = context.contentResolver
+        return volumes.count { volume ->
+            val current = listed[volume.id]?.singleOrNull() ?: return@count false
+            if (current.name != volume.name || current.size != volume.size) return@count false
+            val uri = doc(tree, volume.id)
+            runCatching {
+                val input = resolver.openInputStream(uri) ?: return@runCatching false
+                hex(BackupStreamCopy.digest(input)) == volume.sha && DocumentsContract.deleteDocument(resolver, uri)
+            }.getOrDefault(false)
         }
     }
 

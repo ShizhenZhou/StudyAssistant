@@ -13,19 +13,26 @@
 個人自用安卓學習工具，用於拍照/圖文提問、AI 解答、錯題整理與複習，無賬號體系或自有服務器。
 由 zsz 開發，DeepSeek 與 GPT 輔助編寫。
 
-> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.6.5_Compat（versionCode 153）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
+> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.6.6_Compat（versionCode 154）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
 
 [Study Assistant · README](../readme/README.zh-TW.md)
 
 ## 下載 APK
 
 - **Android 16+** · [下載最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下載相容版本 v0.7.6.5_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
+- **Android 9–15** · [下載相容版本 v0.7.6.6_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.6_Compat)
 
 [所有歷史版本](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 版本記錄
 
+
+### v0.7.6.6_Compat
+
+- 📷 拍題會話成功接收圖片後才離開框選頁，提交失敗可保留進度並重試。
+- 📦 還原備份時，可以用已驗證的原件修復損壞的本機附件。
+- ⬆️ GitHub 已確認的強制更新不會因其他更新請求改用鏡像而變為選用。
+- 📌 `versionCode` **154**.
 
 ### v0.7.6.5_Compat
 

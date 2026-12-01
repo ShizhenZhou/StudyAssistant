@@ -16,7 +16,7 @@
 ## 下载 APK
 
 - **Android 16+** · [下载最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下载兼容版 v0.7.6.5_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
+- **Android 9–15** · [下载兼容版 v0.7.6.6_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.6_Compat)
 - [兼容版说明与更新记录](docs/compatible/README.md)
 
 本文是两发行线共用入口；下方技术参数及历史记录以主线为准。兼容版的系统范围和独立更新汇总见上方说明。
@@ -62,6 +62,13 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM ·
 
 ## 版本记录
 
+
+### v0.7.6.6
+
+- 📷 拍题会话成功接收图片后才离开框选页，提交失败可保留进度并重试。
+- 📦 恢复备份时可以用已校验的原件修复损坏的本地附件。
+- ⬆️ GitHub 已确认的强制更新不会因其他更新请求回退到镜像而降为可选。
+- 📌 `versionCode` **154**.
 
 ### v0.7.6.5
 

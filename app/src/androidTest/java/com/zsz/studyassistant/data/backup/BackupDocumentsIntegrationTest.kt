@@ -150,6 +150,51 @@ class BackupDocumentsIntegrationTest {
             assertFalse(prefs.contains(key))
         } finally { work.deleteRecursively() }
     }
+    @Test fun manualCancellationRemovesOnlyUnchangedVolumesOfAnIncompleteExport() = runBlocking {
+        val work = workspace()
+        try {
+            val set = set(work)
+            assertTrue(set.files.size > 2)
+            val existing = File(folder().apply { mkdirs() }, "existing.zip").apply { writeText("keep") }
+            val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            val key = "backup_job_parts_${set.setId}"
+            var replaced: File? = null
+            try {
+                BackupDocuments.writeSet(context, set, tree, false) {
+                    val parts = org.json.JSONObject(prefs.getString(key, "{}")!!).optJSONArray("parts")
+                    if (parts?.length() == 2) {
+                        replaced = File(folder(), parts.getJSONObject(1).getString("id")).apply {
+                            val changed = readBytes()
+                            changed[0] = (changed[0].toInt() xor 1).toByte()
+                            writeBytes(changed)
+                        }
+                        throw CancellationException("synthetic stop")
+                    }
+                }
+                fail("not interrupted")
+            } catch (_: CancellationException) { }
+            assertEquals("keep", existing.readText())
+            assertEquals(setOf(existing.name, checkNotNull(replaced).name), folder().list()!!.toSet())
+        } finally { work.deleteRecursively() }
+    }
+    @Test fun manualCancellationPreservesTheSetAfterTheFinalVolumeCloses() = runBlocking {
+        val work = workspace()
+        try {
+            val set = set(work)
+            val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            val key = "backup_job_parts_${set.setId}"
+            try {
+                BackupDocuments.writeSet(context, set, tree, false) {
+                    val parts = org.json.JSONObject(prefs.getString(key, "{}")!!).optJSONArray("parts")
+                    if (parts?.length() == set.files.size) throw CancellationException("synthetic stop")
+                }
+                fail("not interrupted")
+            } catch (_: CancellationException) { }
+            val files = folder().listFiles()!!.toList()
+            assertEquals(set.files.size, files.size)
+            assertEquals(set.setId, BackupArchive.readParts(files, File(work, "restored")).setId)
+        } finally { work.deleteRecursively() }
+    }
     @Test fun resumedSetUpsertsLedgerWhenOneCompletedVolumeMustBeRecreated() = runBlocking {
         val work = workspace()
         try {

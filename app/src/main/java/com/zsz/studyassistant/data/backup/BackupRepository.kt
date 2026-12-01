@@ -135,8 +135,8 @@ class BackupRepository(private val context: Context, private val db: AppDatabase
         try {
             SQLiteDatabase.openDatabase(staged.path,null,SQLiteDatabase.OPEN_READONLY).use { source ->
                 BackupTree.validate(source,stop)
-                // Install verified immutable originals before any main-db write. Cancellation or
-                // merge failure can only leave unused copies; existing user files are never removed.
+                // Install verified originals before any main-db write. Repair only damaged
+                // private originals whose content is recovered from the verified staging file.
                 val documents=DocumentStore(context)
                 val hasDocumentIndex=source.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='backup_documents'",null).use { it.moveToFirst() }
                 if(!hasDocumentIndex) BackupTree.validateDocumentFreeLegacyStage(source,stop)
@@ -145,7 +145,7 @@ class BackupRepository(private val context: Context, private val db: AppDatabase
                         stop()
                         val document=ConversationDocument(entries.getString(0),entries.getString(1),entries.getLong(2))
                         try { DocumentStore.validateDocument(document) } catch(_:IllegalArgumentException) { BackupTree.invalid() }
-                        documents.install(File(prepared.directory,"documents/${document.sha256}"),document,stop)
+                        documents.restoreOriginal(File(prepared.directory,"documents/${document.sha256}"),document,stop)
                     }
                 }
                 SQLiteDatabase.openOrCreateDatabase(maps,null).use { index ->

@@ -104,4 +104,32 @@ class CaptureRecoveryIntegrationTest {
         assertFalse(vm.cropNeedsMore)
         assertTrue(journal.read()!!.results.isEmpty())
     }
+
+    @Test fun rejectedPhotoHandoffKeepsCropAndPermanentIdentityUntilRetrySucceeds() = runBlocking {
+        val original = image("retry.bin")
+        val crop = byteArrayOf(6, 7, 8)
+        var ready = false
+        val flow = com.zsz.studyassistant.ui.CaptureFlowController(context.applicationContext as Application, this, {}) { images, grade, texts ->
+            assertFalse(grade)
+            assertArrayEquals(crop, images.single())
+            assertEquals(listOf("corrected"), texts)
+            ready
+        }
+        withContext(Dispatchers.Main) { flow.startCropFlow(listOf(original), grade = false) }
+        flow.awaitCaptureCheckpoint()
+        val originalId = checkNotNull(journal.read()).questionId
+        withContext(Dispatchers.Main) {
+            assertFalse(flow.submitCropResult(crop, "corrected"))
+            assertEquals(original, flow.currentCropPath)
+            assertEquals(originalId, flow.captureIdentity?.first)
+        }
+        assertEquals(originalId, journal.read()?.questionId)
+        withContext(Dispatchers.Main) {
+            ready = true
+            assertTrue(flow.submitCropResult(crop, "corrected"))
+            assertNull(flow.currentCropPath)
+        }
+        flow.awaitCaptureCheckpoint()
+        assertNull(journal.read())
+    }
 }

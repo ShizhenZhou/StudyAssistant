@@ -942,11 +942,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal val captureFlow: com.zsz.studyassistant.ui.CaptureFlowController by lazy {
         com.zsz.studyassistant.ui.CaptureFlowController(getApplication(), viewModelScope, ::refreshUsage) { images, grade, corrections ->
             if (grade) startGrade(images[0], images.getOrNull(1), correctedTexts = corrections)
-            else {
-                if (corrections.any { !it.isNullOrBlank() }) solveDirect(ocrCorrectionText(corrections), images, fromCamera = true)
-                else if (images.size >= 2) solveWithImages(images) else solveWithImage(images[0])
-                true
-            }
+            else startCapturedSolve(images, ocrCorrectionText(corrections))
         }
     }
     internal var attachmentCropFlow by mutableStateOf<com.zsz.studyassistant.ui.CaptureFlowController?>(null)
@@ -1047,8 +1043,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             timeout: Long, manual: Boolean = false) = captureFlow.detectCrop(path, bounds, useAi, timeout, manual)
     fun startCropFlow(paths: List<String>, grade: Boolean, expect: Int = paths.size) = captureFlow.startCropFlow(paths, grade, expect)
     fun appendCropPath(path: String) = captureFlow.appendCropPath(path)
-    fun submitCropResult(bytes: ByteArray) = captureFlow.submitCropResult(bytes)
-    fun skipRemainingCrop(decode: (String) -> ByteArray?): Boolean = captureFlow.skipRemainingCrop(decode)
+    suspend fun submitCropResult(bytes: ByteArray) = captureFlow.submitCropResult(bytes)
+    suspend fun skipRemainingCrop(decode: (String) -> ByteArray?): Boolean = captureFlow.skipRemainingCrop(decode)
     fun cropGoBackOne() = captureFlow.cropGoBackOne()
     fun cancelCropFlow() = captureFlow.cancelCropFlow()
 
@@ -2318,6 +2314,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         imageSubmission = null
     }
 
+    private suspend fun encodeInputImages(images: List<ByteArray>): List<String> =
+        withContext(Dispatchers.Default) {
+            images.map { bytes ->
+                ensureActive()
+                Base64.encodeToString(bytes, Base64.NO_WRAP)
+            }
+        }
+
     /** Admit one send. Keep the editable draft intact until its images are ready. */
     private fun withEncodedImages(images: List<ByteArray>, submit: (List<String>) -> Boolean): Boolean {
         if (preparingInputImages || busy || dataBusy) return false
@@ -2329,12 +2333,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val sources = images.toList()
         val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val encoded = try {
-                withContext(Dispatchers.Default) {
-                    sources.map { bytes ->
-                        ensureActive()
-                        Base64.encodeToString(bytes, Base64.NO_WRAP)
-                    }
-                }
+                encodeInputImages(sources)
             } catch (_: OutOfMemoryError) {
                 if (current()) error = com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.imageEncodingFailed"]
                 return@launch
@@ -2348,26 +2347,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun solveWithImage(bytes: ByteArray) = solveWithImages(listOf(bytes))
-
-    fun solveWithImages(images: List<ByteArray>) {
-        if (images.isEmpty()) return
-        withEncodedImages(images) { encoded ->
-            if (!prepareSession(photo = true)) return@withEncodedImages false
-            questionFromPhoto = true
-            if (images.size == 1) imageBytes = images.single() else multiImages = images
-            questionImages = encoded
-            recordSolveSession("camera", create = true)
-            runCall(StudyAssistant.MODEL_VISION, onDone = { output ->
-                val result = StudyAssistant.parseVisionOutput(output)
-                questionText = result.question
-                suggestedCategory = result.category
-                suggestedTags = result.tags
-                addItem("question", result.question, encoded.takeIf { it.size > 1 })
-                addItem("assistant", result.withHint(com.zsz.studyassistant.ui.stringsFor(uiLang)))
-            })
-            true
+    private suspend fun startCapturedSolve(images: List<ByteArray>, correctedText: String): Boolean {
+        if (images.isEmpty() || preparingInputImages || busy || dataBusy) return false
+        val binding = sessionRecordBinding
+        val revision = captureFlow.cropRevision
+        val sequence = callSeq
+        val prompt = customPromptText(categoryId = null) ?: return false
+        val encoded = try {
+            encodeInputImages(images)
+        } catch (_: OutOfMemoryError) {
+            return false
         }
+        if (captureFlow.cropRevision != revision || sessionRecordBinding !== binding || callSeq != sequence ||
+            preparingInputImages || busy || dataBusy || !prepareSession(photo = true)) return false
+        questionImages = encoded
+        if (correctedText.isNotBlank()) {
+            questionFromPhoto = false
+            questionText = correctedText
+            directImages = images
+            addItem("question", correctedText, encoded)
+        } else if (images.size == 1) imageBytes = images.single() else multiImages = images
+        recordSolveSession("camera", create = true)
+        runCall(StudyAssistant.MODEL_VISION, onDone = { output ->
+            val result = StudyAssistant.parseVisionOutput(output)
+            if (correctedText.isBlank()) {
+                questionText = result.question
+                addItem("question", result.question, encoded.takeIf { it.size > 1 })
+            }
+            suggestedCategory = result.category
+            suggestedTags = result.tags
+            addItem("assistant", result.withHint(com.zsz.studyassistant.ui.stringsFor(uiLang)))
+        }, prompt = prompt)
+        return true
     }
 
     /** 文字解答 */
@@ -2392,22 +2403,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 直接提问：文字 + 可选多张图，作为一条问题解答 */
-    fun solveDirect(text: String, images: List<ByteArray>, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
-                    fromCamera: Boolean = false): Boolean {
-        if (!fromCamera && !solveInputDraft.editable) return false
+    fun solveDirect(text: String, images: List<ByteArray>, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList()): Boolean {
+        if (!solveInputDraft.editable) return false
         if (busy || dataBusy || (text.isBlank() && images.isEmpty() && documents.isEmpty())) return false
         if (documents.size > 20) { error = com.zsz.studyassistant.ui.stringsFor(uiLang)["document.tooMany"]; return false }
         val prompt = customPromptText(categoryId = null) ?: return false
-        val acceptedInput = solveInputDraft.takeIf { !fromCamera &&
-            it.storageKey == com.zsz.studyassistant.data.InputDraftStore.NEW_ASK }
+        val acceptedInput = solveInputDraft.takeIf { it.storageKey == com.zsz.studyassistant.data.InputDraftStore.NEW_ASK }
         return withEncodedImages(images) { encoded ->
-            if (!prepareSession(photo = images.isNotEmpty(), ask = !fromCamera)) return@withEncodedImages false
+            if (!prepareSession(photo = images.isNotEmpty(), ask = true)) return@withEncodedImages false
             questionFromPhoto = false
             questionText = text
             directImages = images
             questionImages = encoded
             addItem("question", text, encoded.ifEmpty { null }, documents = documents)
-            recordSolveSession(if (fromCamera) "camera" else "ask", create = true)
+            recordSolveSession("ask", create = true)
             val model = if (images.isNotEmpty()) StudyAssistant.MODEL_VISION else StudyAssistant.MODEL_TEXT
             runCall(model, onDone = { reply ->
                 val result = StudyAssistant.parseVisionOutput(reply)

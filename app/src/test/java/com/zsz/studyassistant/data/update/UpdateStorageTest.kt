@@ -34,4 +34,21 @@ class UpdateStorageTest {
         assertFalse(UpdateStorage.isInsufficient(IOException("Permission denied")))
         assertFalse(UpdateStorage.isInsufficient(IllegalArgumentException("invalid patch")))
     }
+
+    @Test fun downloadBudgetAccountsForTheHandoffThatWillBeReplaced() {
+        val partial = File.createTempFile("update-space-", ".part")
+        val destination = File.createTempFile("update-handoff-", ".part")
+        try {
+            partial.writeBytes(ByteArray(100))
+            destination.writeBytes(ByteArray(40))
+            UpdateStorage.requireDownloadSpace(partial, destination, 100, true) { 160L + UpdateStorage.RESERVE }
+            UpdateStorage.requireDownloadSpace(partial, destination, 100, false) {
+                (if (it == destination) 60L else 100L) + UpdateStorage.RESERVE
+            }
+            assertEquals(40L, destination.length())
+        } finally {
+            partial.delete()
+            destination.delete()
+        }
+    }
 }

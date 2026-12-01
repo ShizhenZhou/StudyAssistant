@@ -18,7 +18,7 @@ internal class CaptureFlowController(
     private val scope: CoroutineScope,
     private val onUsageChanged: () -> Unit,
     private val persistCheckpoints: Boolean = true,
-    private val onComplete: (List<ByteArray>, Boolean, List<String?>) -> Boolean
+    private val onComplete: suspend (List<ByteArray>, Boolean, List<String?>) -> Boolean
 ) {
     private val ownedInputs = mutableSetOf<String>()
     private val rotations = mutableMapOf<String, Int>()
@@ -226,7 +226,7 @@ internal class CaptureFlowController(
     }
 
     /** 提交当前这张的框选结果：还有下一张就前进；否则凑够张数就进入解题/批改，不够就回拍摄界面 */
-    fun submitCropResult(bytes: ByteArray, correctedText: String? = null): Boolean {
+    suspend fun submitCropResult(bytes: ByteArray, correctedText: String? = null): Boolean {
         if (rotating || currentCropPath == null) return false
         val correction = correctedText?.trim()?.takeIf { it.isNotEmpty() }
         if (cropIndex == cropPaths.lastIndex && cropResults.size + 1 >= cropExpect) {
@@ -246,7 +246,7 @@ internal class CaptureFlowController(
     }
 
     /** 长按「整张图片」：把本批剩下的图片全部按整图提交 */
-    fun skipRemainingCrop(decode: (String) -> ByteArray?): Boolean {
+    suspend fun skipRemainingCrop(decode: (String) -> ByteArray?): Boolean {
         if (rotating || currentCropPath == null) return false
         // Commit the batch only after every input decoded; dropping one changes question/answer roles.
         val decoded = cropPaths.drop(cropIndex).map { decode(it)?.takeIf { bytes -> bytes.isNotEmpty() } ?: return false }
@@ -309,14 +309,10 @@ internal class CaptureFlowController(
         captureStartedAt = 0L
     }
 
-    private fun finishCropFlow(images: List<ByteArray>, correctedTexts: List<String?>): Boolean {
-        val grade = cropGrade
-        val identity = captureIdentity
-        // Keep the crop queue and selection available if the grading session cannot start.
-        if (grade && !onComplete(images, true, correctedTexts)) return false
+    private suspend fun finishCropFlow(images: List<ByteArray>, correctedTexts: List<String?>): Boolean {
+        val revision = captureFlowRevision
+        if (!onComplete(images, cropGrade, correctedTexts) || revision != captureFlowRevision) return false
         cancelCropFlow()
-        captureIdentity = identity
-        if (!grade) onComplete(images, false, correctedTexts)
         return true
     }
 

@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 
 /** Owns one immutable crop. No request starts until the fee notice's explicit start action. */
 @Composable
-internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, onConfirm: (String) -> Boolean) {
+internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, onConfirm: suspend (String) -> Boolean) {
     val s = LocalStrings.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -47,6 +47,7 @@ internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, o
     var restored by remember { mutableStateOf(false) }
     var cacheFailed by remember { mutableStateOf(false) }
     var submissionFailed by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
     var retryAfter by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -100,7 +101,7 @@ internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, o
     }
     val incomplete = rawResult?.complete == false
     val tooLarge = text.length > MAX_OCR_CORRECTION_CHARS
-    val canConfirm = rawResult != null && !busy && !restoring && errorKey == null && !tooLarge &&
+    val canConfirm = rawResult != null && !busy && !submitting && !restoring && errorKey == null && !tooLarge &&
         text.isNotBlank() && (!incomplete || reviewedIncomplete)
     val waitSeconds = ((retryAfter - now + 999) / 1000).coerceAtLeast(0)
 
@@ -148,7 +149,7 @@ internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, o
                                     context, key, OcrDraft(result = rawResult, text = it)
                                 ) { cacheFailed = true }
                             }
-                        }, enabled = !busy && errorKey != "ocr.tooLarge",
+                        }, enabled = !busy && !submitting && errorKey != "ocr.tooLarge",
                             label = { Text(s["ocr.text"]) }, minLines = 5, maxLines = 12,
                             modifier = Modifier.fillMaxWidth())
                         if (tooLarge) Text(s["ocr.tooLarge"], color = MaterialTheme.colorScheme.error)
@@ -231,7 +232,15 @@ internal fun OcrCorrectionDialog(imageBytes: ByteArray, onDismiss: () -> Unit, o
                             }
                         }) { Text(s[if (retryAfter > 0 || errorKey != null) "ocr.retry" else "ocr.start"]) }
                     } else {
-                        Button(enabled = canConfirm, onClick = { submissionFailed = !onConfirm(text.trim()) }) {
+                        Button(enabled = canConfirm, onClick = {
+                            if (submitting) return@Button
+                            submitting = true
+                            submissionFailed = false
+                            scope.launch {
+                                try { submissionFailed = !onConfirm(text.trim()) }
+                                finally { submitting = false }
+                            }
+                        }) {
                             Text(s["ocr.confirm"])
                         }
                     }

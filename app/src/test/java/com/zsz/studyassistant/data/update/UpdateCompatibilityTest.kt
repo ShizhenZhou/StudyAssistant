@@ -193,6 +193,44 @@ class UpdateCompatibilityTest {
         assertFalse(result.beta!!.mandatory)
     }
 
+    @Test fun mirroredPaginationCannotDisplaceOfficialMandatoryStable() = runBlocking {
+        val officialTag = "v0.7.7_Compat"
+        val mirrorTag = "v0.7.8_Compat"
+        val official = compatRelease(officialTag, 149, mandatory = true)
+        val firstPage = List(99) { "{}" }.plus(official).joinToString(",", "[", "]")
+        for (mirrorPage in listOf("<html>Unavailable</html>", "[${compatRelease(mirrorTag, 150)}]")) {
+            var page = 0
+            val result = fetchReleaseFixture(UpdateTransport.Config(baseUrl = "https://mirror.example.com")) { endpoint ->
+                when (endpoint) {
+                    "releases" -> if (++page == 1) 200 to firstPage else 503 to ""
+                    "mirror/releases" -> 200 to mirrorPage
+                    "compat-update-hints.json" -> 200 to """{"schema":1}"""
+                    else -> error("Unexpected endpoint: $endpoint")
+                }
+            }!!
+            assertEquals(officialTag, result.stable?.tagName)
+            assertTrue(result.stable!!.mandatory)
+            assertTrue(result.metadataTrusted)
+            assertFalse(result.historyComplete)
+        }
+    }
+
+    @Test fun mirroredListingCannotCreateMandatoryStable() = runBlocking {
+        val tag = "v0.7.7_Compat"
+        val result = fetchReleaseFixture(UpdateTransport.Config(baseUrl = "https://mirror.example.com")) { endpoint ->
+            when (endpoint) {
+                "releases" -> 503 to ""
+                "mirror/releases" -> 200 to "[${compatRelease(tag, 149, mandatory = true)}]"
+                "compat-update-hints.json" -> 200 to """{"schema":1}"""
+                else -> error("Unexpected endpoint: $endpoint")
+            }
+        }!!
+        assertEquals(tag, result.stable?.tagName)
+        assertFalse(result.stable!!.mandatory)
+        assertFalse(result.metadataTrusted)
+        assertFalse(result.historyComplete)
+    }
+
     private suspend fun fetchReleaseFixture(
         config: UpdateTransport.Config = UpdateTransport.Config(enabled = false),
         listHeaders: Map<String, String> = emptyMap(),

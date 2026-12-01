@@ -237,7 +237,7 @@ internal class ResumableUpdateBackend(context: Context, private val legacy: Upda
                 return false
             }
             // Complete bytes (hash-checked when a digest is published) reach the existing handoff path.
-            UpdateStorage.requireSpace(destination, record.size)
+            UpdateStorage.requireHandoffSpace(destination, record.size)
             file.inputStream().use { input ->
                 var output: java.io.FileOutputStream? = null
                 guard {

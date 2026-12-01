@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.6.5_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.5_Compat)
+- **Android 9–15** · [호환 버전 v0.7.6.6_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.6_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,13 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.6.6
+
+- 📷 질문 세션이 사진을 받은 뒤 자르기 화면을 닫습니다. 제출에 실패해도 진행 상태를 유지하고 다시 시도할 수 있습니다.
+- 📦 백업을 복원할 때 검증된 원본으로 손상된 로컬 첨부 파일을 복구할 수 있습니다.
+- ⬆️ 다른 업데이트 요청이 미러로 전환되어도 GitHub에서 확인된 필수 업데이트는 계속 필수로 표시됩니다.
+- 📌 `versionCode` **154**.
 
 ### v0.7.6.5
 

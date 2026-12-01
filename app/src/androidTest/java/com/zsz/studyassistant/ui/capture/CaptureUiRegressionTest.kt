@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -35,6 +36,8 @@ import com.zsz.studyassistant.MainViewModel
 import com.zsz.studyassistant.data.ApiKeyStore
 import com.zsz.studyassistant.data.AppDatabase
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.After
@@ -230,7 +233,7 @@ class CaptureUiRegressionTest {
                     val vm = ViewModelProvider(activity)[MainViewModel::class.java]
                     model = vm
                     vm.startCropFlow(listOf(fixture.absolutePath, fixture.absolutePath), grade = true, expect = 2)
-                    vm.submitCropResult(byteArrayOf(1))
+                    activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) { vm.submitCropResult(byteArrayOf(1)) }
                     activity.setContent {
                         CompositionLocalProvider(LocalStrings provides s) {
                             MaterialTheme {
@@ -280,7 +283,7 @@ class CaptureUiRegressionTest {
                     model = vm
                     vm.cancelCropFlow()
                     vm.startCropFlow(listOf(fixture.absolutePath), grade = true, expect = 2)
-                    vm.submitCropResult(fixture.readBytes())
+                    activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) { vm.submitCropResult(fixture.readBytes()) }
                     assertTrue(vm.cropNeedsMore)
                     // Model a denial without revoking permission (which would kill the test app).
                     val deniedContext = object : ContextWrapper(activity) {
@@ -313,11 +316,11 @@ class CaptureUiRegressionTest {
                 tap(s["camera.restart"])
                 waitUntilAbsent(s["camera.restartTitle"])
                 waitFor("1 / 2")
-                scenario.onActivity {
+                scenario.onActivity { activity ->
                     assertTrue(model!!.cropPaths.isEmpty())
                     assertFalse(model!!.cropNeedsMore)
                     model!!.startCropFlow(listOf(fixture.absolutePath), grade = true, expect = 2)
-                    model!!.submitCropResult(fixture.readBytes())
+                    activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) { model!!.submitCropResult(fixture.readBytes()) }
                 }
                 waitFor("2 / 2")
                 tap(s["camera.mode.two"])
@@ -335,9 +338,9 @@ class CaptureUiRegressionTest {
                 waitFor(s["camera.mode.one"])
                 scenario.onActivity { assertTrue(model!!.cropPaths.isEmpty()); assertFalse(model!!.cropNeedsMore) }
                 // Start another grade pair; confirming the grade change must also clear the queue.
-                scenario.onActivity {
+                scenario.onActivity { activity ->
                     model!!.startCropFlow(listOf(fixture.absolutePath), grade = true, expect = 2)
-                    model!!.submitCropResult(fixture.readBytes())
+                    activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) { model!!.submitCropResult(fixture.readBytes()) }
                 }
                 instrumentation.waitForIdleSync()
                 tapGradeSwitch()

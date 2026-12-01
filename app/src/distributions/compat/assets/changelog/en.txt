@@ -1,3 +1,8 @@
+v0.7.6.6_Compat
+· 📷 Photo questions stay on the crop screen until the session accepts the images. If submission fails, keep your progress and retry.
+· 📦 Restoring a backup can repair damaged local attachments using verified originals.
+· ⬆️ A mandatory update confirmed by GitHub stays mandatory when another update request falls back to a mirror.
+
 v0.7.6.5_Compat
 · 🌐 Q&A times out on stalled progress and preserves finished replies if trailing usage data is cut off. Regenerate uses the current theme’s primary color.
 · 💬 Retry a failed practice follow-up from the original prompt. Error messages stay outside the conversation history.

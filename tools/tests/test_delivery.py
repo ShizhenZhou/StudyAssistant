@@ -157,6 +157,120 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(b"concurrent verified bytes", concurrent.read_bytes())
             self.assertCountEqual([archive, concurrent], list(archive.parent.iterdir()))
 
+    def test_release_manifest_write_is_atomic_and_idempotent(self):
+        data = b'{"schema": 2}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "update-manifest.json"
+            write_bytes = Path.write_bytes
+
+            def interrupted_write(staged, content):
+                write_bytes(staged, content[:5])
+                raise OSError("interrupted manifest write")
+
+            with patch.object(Path, "write_bytes", interrupted_write):
+                with self.assertRaisesRegex(OSError, "interrupted manifest write"):
+                    release.write_update_manifest(path, data)
+            self.assertFalse(path.exists())
+            self.assertEqual([], list(path.parent.iterdir()))
+
+            release.write_update_manifest(path, data)
+            with patch.object(Path, "write_bytes", side_effect=AssertionError("redundant manifest write")):
+                release.write_update_manifest(path, data)
+                with self.assertRaisesRegex(release.ReleaseError, "Local update manifest changed"):
+                    release.write_update_manifest(path, b"other")
+            self.assertEqual(data, path.read_bytes())
+
+    def test_tag_send_failure_checks_remote_before_creation_only_fallback(self):
+        tag, commit, object_id = "v0.7.6.6", "a" * 40, "b" * 40
+        ref = "refs/tags/" + tag
+        remote_path = "git/ref/tags/" + tag
+        annotation = {"tag": tag, "sha": object_id, "object": {"sha": commit, "type": "commit"}}
+        tagged = {"ref": ref, "object": {"sha": object_id, "type": "tag"}}
+        absent = [None, None]
+        for push_error in (b"RPC failed; curl 55 Send failure: Connection was aborted",
+                           subprocess.TimeoutExpired("git", 120)):
+            with self.subTest(push_error=push_error):
+                coordinator = release.Release(github=release.GitHub())
+                def git(*args, **kwargs):
+                    if args[0] == "push":
+                        self.assertEqual(("push", "origin", f"{object_id}:{ref}"), args)
+                        if isinstance(push_error, Exception):
+                            raise push_error
+                        return subprocess.CompletedProcess(args, 1, b"", push_error)
+                    result = {"rev-parse": (1, b""), "var": (0, b"Release Bot <bot@example.com> 1710000000 +0800\n"),
+                              "mktag": (0, object_id.encode() + b"\n")}[args[0]]
+                    return subprocess.CompletedProcess(args, *result, b"")
+
+                with patch.object(coordinator, "git", side_effect=git), \
+                     patch.object(coordinator.github, "api", side_effect=[
+                         *absent, None, annotation, None, tagged, annotation]) as api:
+                    coordinator.ensure_release_tag(tag, commit)
+                self.assertEqual([remote_path, remote_path, "releases/tags/" + tag,
+                                  "git/tags", "git/refs", remote_path, "git/tags/" + object_id],
+                                 [call.args[0] for call in api.call_args_list])
+                self.assertEqual({"ref": ref, "sha": object_id}, api.call_args_list[4].args[1])
+
+    def test_tag_send_error_with_existing_remote_tag_never_creates_another(self):
+        tag, commit, object_id = "v0.7.6.6", "a" * 40, "b" * 40
+        ref = "refs/tags/" + tag
+        tagged = {"ref": ref, "object": {"sha": object_id, "type": "tag"}}
+        coordinator = release.Release(github=release.GitHub())
+        local = subprocess.CompletedProcess("git", 0, commit.encode(), b"")
+        failed = subprocess.CompletedProcess("git", 1, b"", b"curl 55 Send failure")
+        for actual in (commit, "c" * 40):
+            with self.subTest(remote_commit=actual), \
+                 patch.object(coordinator, "git", side_effect=[local, local, failed]), \
+                 patch.object(coordinator.github, "api", side_effect=[
+                     None, tagged, {"object": {"sha": actual, "type": "commit"}}]) as api:
+                if actual == commit:
+                    coordinator.ensure_release_tag(tag, commit)
+                else:
+                    with self.assertRaisesRegex(release.ReleaseError, "Existing tag points elsewhere"):
+                        coordinator.ensure_release_tag(tag, commit)
+                self.assertTrue(all(len(call.args) == 1 for call in api.call_args_list))
+
+    def test_public_archive_resume_uses_frozen_release_without_candidate(self):
+        commit, tag, run = "a" * 40, "v0.7.6.6", 123
+        apk_name = "SA-0.7.6.6-20261030120000.apk"
+        file_bytes = {apk_name: b"signed APK", "update-manifest.json": b"manifest", "change.gdiff.gz": b"delta"}
+        body = "The exact published notes."
+        remote = dict(id=456, tag_name=tag, draft=False, prerelease=False, body=body, html_url="release",
+                      assets=[dict(id=number, name=name, size=len(data),
+                                   digest="sha256:" + hashlib.sha256(data).hexdigest())
+                              for number, (name, data) in enumerate(file_bytes.items(), 1)])
+        manifest = dict(self.manifest(), commit=commit, version="0.7.6.6")
+        state = dict(schema=1, version=manifest["version"], commit=commit, runId=run, manifest=manifest,
+                     phase="signed", releaseTag=tag, releaseId=remote["id"],
+                     notesSha256=hashlib.sha256(body.encode()).hexdigest(), signedPath="missing/" + apk_name,
+                     signedSha256=hashlib.sha256(file_bytes[apk_name]).hexdigest(),
+                     archiveRelease=release.published_identity(remote))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / f".local-notes/release-state/0.7.6.6-{commit}-{run}-{manifest['buildUtc']}-build.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(state), encoding="utf-8")
+            coordinator = release.Release(root, release.GitHub(root))
+            tagged = {"ref": "refs/tags/" + tag, "object": {"sha": commit, "type": "commit"}}
+            with patch.object(coordinator, "verify", side_effect=AssertionError("unexpected CI verification")), \
+                 patch.object(coordinator.github, "api", side_effect=[remote, tagged]) as api, \
+                 patch.object(coordinator.github, "download_release_asset",
+                              side_effect=lambda asset: file_bytes[asset["name"]]) as download:
+                self.assertEqual("archived", coordinator.publish(run)["phase"])
+                self.assertEqual([f"releases/{remote['id']}", "git/ref/tags/" + tag],
+                                 [call.args[0] for call in api.call_args_list])
+                self.assertEqual(len(file_bytes), download.call_count)
+            self.assertEqual(file_bytes[apk_name], (root / "history_apk" / apk_name).read_bytes())
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual("archived", saved["phase"])
+            self.assertTrue(saved["published"])
+            altered = dict(remote, assets=[dict(remote["assets"][0], id=777), *remote["assets"][1:]])
+            with patch.object(coordinator, "verify", side_effect=AssertionError("unexpected CI verification")), \
+                 patch.object(coordinator.github, "api", return_value=altered), \
+                 patch.object(coordinator.github, "download_release_asset") as download:
+                with self.assertRaisesRegex(release.ReleaseError, "Public release differs from its frozen archive identity"):
+                    coordinator.publish(run)
+                download.assert_not_called()
+
     def manifest(self):
         return dict(schema=3, package="com.zsz.studyassistant", version="0.6.8.7", versionCode=88,
                     minSdk=36, targetSdk=37, commit="a"*40, buildUtc="20261030120000",

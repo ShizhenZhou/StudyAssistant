@@ -294,10 +294,10 @@ def validate_release_assets(assets, files, complete=False):
             raise ReleaseError("Uploaded release asset digest or size mismatch.")
 
 
-def archive_verified_asset(path, data):
+def write_exact_file(path, data, collision):
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() and not path.is_symlink():
-        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".archive-") as directory:
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".release-") as directory:
             staged = Path(directory) / path.name
             staged.write_bytes(data)
             # Windows rename refuses to overwrite. POSIX needs a hard link for the same guarantee.
@@ -310,7 +310,15 @@ def archive_verified_asset(path, data):
             except FileExistsError:
                 pass
     if path.is_symlink() or not path.is_file() or sha256(path) != hashlib.sha256(data).hexdigest():
-        raise ReleaseError("Archive collision; existing file was not changed.")
+        raise ReleaseError(collision)
+
+
+def archive_verified_asset(path, data):
+    write_exact_file(path, data, "Archive collision; existing file was not changed.")
+
+
+def write_update_manifest(path, data):
+    write_exact_file(path, data, "Local update manifest changed; nothing was overwritten.")
 
 
 def command(args, *, root=ROOT, data=None, log=None, timeout=120, check=True):
@@ -598,8 +606,8 @@ class Release:
         temp = self.path.with_suffix(".tmp")
         temp.write_text(json.dumps(self.state, indent=2)+"\n", encoding="utf-8")
         atomic_replace(temp, self.path)
-    def git(self, *args, check=True):
-        return command(["git", *args], root=self.root, check=check)
+    def git(self, *args, check=True, data=None):
+        return command(["git", *args], root=self.root, check=check, data=data)
     def remote(self, branch):
         return self.github.api("git/ref/heads/" + branch)["object"]["sha"]
     def push(self, branch, commit):
@@ -611,6 +619,80 @@ class Release:
             self.git("-c", "http.version=HTTP/1.1", "push", "origin", f"{commit}:refs/heads/{branch}", check=False)
             if self.remote(branch) == commit: return
         raise ReleaseError("Push was not confirmed. Nothing was forced.")
+
+    def confirm_release_tag(self, tag, commit):
+        remote = self.github.api("git/ref/tags/" + tag, missing=True)
+        if remote is None:
+            return False
+        target = remote["object"]
+        if target["type"] == "tag":
+            target = self.github.api("git/tags/" + target["sha"])["object"]
+        if remote["ref"] != "refs/tags/" + tag or target["type"] != "commit" or target["sha"] != commit:
+            raise ReleaseError("Existing tag points elsewhere. Tags are never moved.")
+        return True
+
+    def tagger(self):
+        identity = self.git("var", "GIT_COMMITTER_IDENT").stdout.rstrip(b"\r\n")
+        match = re.fullmatch(rb"([^\r\n]+) <([^<>\r\n]+)> ([0-9]+) [+-][0-9]{4}", identity)
+        if not match:
+            raise ReleaseError("Git did not provide a valid annotator for the new tag.")
+        name, email, timestamp = match.groups()
+        return identity, dict(name=name.decode("utf-8"), email=email.decode("utf-8"),
+                              date=datetime.fromtimestamp(int(timestamp), timezone.utc).isoformat())
+
+    def ensure_release_tag(self, tag, commit):
+        if self.confirm_release_tag(tag, commit):
+            return
+        ref = "refs/tags/" + tag
+        local = self.git("rev-parse", "--verify", "--quiet", ref, check=False)
+        tagger = None
+        if local.returncode == 0:
+            peeled = self.git("rev-parse", "--verify", "--quiet", ref + "^{commit}", check=False)
+            if peeled.returncode or peeled.stdout.decode().strip() != commit:
+                raise ReleaseError("Local tag collision.")
+            source = ref
+        else:
+            # Push the annotated object without reserving a local ref. The API
+            # fallback can canonicalize its own tag object differently.
+            identity, tagger = self.tagger()
+            payload = (f"object {commit}\ntype commit\ntag {tag}\ntagger ".encode() +
+                       identity + f"\n\n{tag}\n".encode())
+            source = self.git("mktag", data=payload).stdout.decode().strip()
+        try:
+            push = self.git("push", "origin", f"{source}:{ref}", check=False)
+        except subprocess.TimeoutExpired:
+            transport_failed = True
+            diagnostic = "Git tag push timed out."
+        else:
+            transport_failed = bool(push.returncode and any(message in push.stderr.lower() for message in (
+                b"send failure", b"recv failure", b"failed sending", b"connection reset",
+                b"broken pipe", b"timed out", b"http/2 stream")))
+            diagnostic = (f"Git tag push encountered a transport error (exit code {push.returncode})."
+                          if transport_failed else f"Git tag push exited with code {push.returncode}.")
+        if self.confirm_release_tag(tag, commit):
+            return
+        if not transport_failed:
+            raise ReleaseError(diagnostic + " GitHub does not have the expected tag.")
+        if self.github.api("releases/tags/" + tag, missing=True) is not None:
+            raise ReleaseError(diagnostic + " A Release already uses the tag. Inspect it before retrying.")
+        print(diagnostic + " GitHub confirmed the tag absent. Trying annotated tag creation via the GitHub API.",
+              file=sys.stderr)
+        if tagger is None:
+            _, tagger = self.tagger()
+        try:
+            annotation = self.github.api("git/tags", dict(tag=tag, object=commit, type="commit", message=tag,
+                                                         tagger=tagger))
+            target = annotation["object"]
+            if (annotation["tag"] != tag or target["type"] != "commit" or target["sha"] != commit or
+                    not re.fullmatch(r"[0-9a-f]{40}", annotation["sha"])):
+                raise ReleaseError("GitHub did not return the expected annotated tag.")
+            self.github.api("git/refs", dict(ref=ref, sha=annotation["sha"]))
+        except (ReleaseError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+            if self.confirm_release_tag(tag, commit):
+                return
+            raise ReleaseError(diagnostic + " GitHub API tag creation did not complete.") from error
+        if not self.confirm_release_tag(tag, commit):
+            raise ReleaseError(diagnostic + " GitHub API tag creation could not be confirmed.")
     def published_baseline(self, published):
         """Exact APK + successful CI proof; otherwise conservative immutable tag/full."""
         if published.get("draft") or published.get("prerelease"): return None
@@ -1079,7 +1161,55 @@ class Release:
             self.state["deltas"] = deltas
             self.save()
 
+    def archive_published(self, release, assets, apk_name, files=None):
+        self.state.update(published=True, phase="published",
+                          assetId=next(asset["id"] for asset in assets if asset["name"] == apk_name))
+        self.save()
+        archives = {}
+        for asset in assets:
+            _, name, _, _ = release_asset_identity(asset)
+            public = (self.download_uploaded_asset(asset, files[name]) if files is not None
+                      else self.github.download_release_asset(asset))
+            archive_name = Path(apk_name).stem + "-update-manifest.json" if name == "update-manifest.json" else name
+            archive = self.root / "history_apk" / archive_name
+            archive_verified_asset(archive, public)
+            archives[name] = str(archive.relative_to(self.root))
+        self.state.update(phase="archived", archived=archives[apk_name], archivedAssets=archives)
+        self.save()
+        return dict(version=self.state["version"], phase="archived", url=release["html_url"],
+                    sha256=self.state["signedSha256"])
+
+    def resume_public_archive(self, run_id):
+        folder = self.root / ".local-notes/release-state"
+        paths = list(folder.glob(f"*-{run_id}-*-build.json"))
+        if len(paths) > 1:
+            raise ReleaseError("Multiple local build states use this run.")
+        if not paths:
+            return None
+        path = paths[0]
+        state = json.loads(path.read_text(encoding="utf-8"))
+        expected = state.get("archiveRelease")
+        if not expected or state["runId"] != run_id or state.get("replacementRequested") or state.get("replacement"):
+            return None
+        release = self.github.api(f"releases/{state['releaseId']}")
+        if release["draft"]:
+            return None
+        tag = state_tag(state)
+        apk_name = Path(state["signedPath"]).name
+        apk_digests = [asset["digest"] for asset in release["assets"] if asset["name"] == apk_name]
+        if (published_identity(release) != expected or release["tag_name"] != tag or
+                hashlib.sha256(release["body"].encode()).hexdigest() != state["notesSha256"] or
+                apk_digests != ["sha256:" + state["signedSha256"]] or
+                not self.confirm_release_tag(tag, state["commit"])):
+            raise ReleaseError("Public release differs from its frozen archive identity.")
+        self.path, self.state = path, state
+        return self.archive_published(release, release["assets"], apk_name)
+
     def publish(self, run_id, notes=None, replacement=False):
+        if not replacement and notes is None:
+            resumed = self.resume_public_archive(run_id)
+            if resumed is not None:
+                return resumed
         self.verify(run_id,replacement=True) if replacement else self.verify(run_id)
         manifest = self.state["manifest"]
         version = manifest["version"]
@@ -1107,9 +1237,7 @@ class Release:
                 metadata["provenance"] = dict(sourceCommit=manifest["commit"], runId=self.state["runId"])
             distribution_metadata(metadata, self.state)
             encoded = (json.dumps(metadata, indent=2) + "\n").encode("utf-8")
-            if update_path.exists() and update_path.read_bytes() != encoded:
-                raise ReleaseError("Local update manifest changed; nothing was overwritten.")
-            update_path.write_bytes(encoded)
+            write_update_manifest(update_path, encoded)
             files[update_path.name] = update_path
             if not legacy_notes:
                 body = release_body(body, metadata)
@@ -1154,16 +1282,8 @@ class Release:
                 self.state["releaseId"] = found[0]["id"]; self.save()
             else:
                 raise ReleaseError("This version already has a release. Replacement requires a separate explicit procedure.")
-        remote_tag = self.github.api("git/ref/tags/" + tag, missing=True)
-        if remote_tag and not replacement:
-            if self.github.api("commits/" + tag)["sha"] != manifest["commit"]:
-                raise ReleaseError("Existing tag points elsewhere. Tags are never moved.")
-        elif not replacement:
-            local = self.git("rev-parse", "--verify", "--quiet", "refs/tags/" + tag + "^{commit}", check=False)
-            if local.returncode == 0 and local.stdout.decode().strip() != manifest["commit"]: raise ReleaseError("Local tag collision.")
-            if local.returncode: self.git("tag", "-a", tag, manifest["commit"], "-m", tag)
-            result = self.git("push", "origin", "refs/tags/" + tag, check=False)
-            if self.github.api("commits/" + tag)["sha"] != manifest["commit"]: raise ReleaseError("Tag push not confirmed.")
+        if not replacement:
+            self.ensure_release_tag(tag, manifest["commit"])
         if not found:
             self.state["draftAttempted"] = True; self.save()
             release = self.github.api("releases", {"tag_name":tag,"target_commitish":manifest["commit"],"name":f"v{version}","body":body,"draft":True,"prerelease":channel == "beta"})
@@ -1186,19 +1306,15 @@ class Release:
                 assets = release["assets"]
                 validate_release_assets(assets, files)
         validate_release_assets(assets, files, complete=True)
+        if not replacement:
+            expected = published_identity(dict(release, assets=assets, draft=False, prerelease=channel == "beta"))
+            if self.state.get("archiveRelease", expected) != expected:
+                raise ReleaseError("Release assets differ from the frozen archive identity.")
+            self.state["archiveRelease"] = expected
+            self.save()
         if release["draft"]:
             release = self.github.api(f"releases/{release['id']}", {"body":body,"draft":False,"prerelease":channel == "beta","make_latest":make_latest(self.state)}, method="PATCH")
-        self.state.update(published=True, phase="published", assetId=next(a["id"] for a in assets if a["name"] == signed.name)); self.save()
-        archives = {}
-        for asset in assets:
-            path = files[asset["name"]]
-            public = self.download_uploaded_asset(asset, path)
-            archive_name = signed.stem + "-update-manifest.json" if path.name == "update-manifest.json" else path.name
-            archive = self.root / "history_apk" / archive_name
-            archive_verified_asset(archive, public)
-            archives[path.name] = str(archive.relative_to(self.root))
-        self.state.update(phase="archived", archived=archives[signed.name], archivedAssets=archives); self.save()
-        return dict(version=version, phase="archived", url=release["html_url"], sha256=self.state["signedSha256"])
+        return self.archive_published(release, assets, signed.name, files)
 
 def main():
     if sys.argv[1:] == ["--delta-runtime"]:

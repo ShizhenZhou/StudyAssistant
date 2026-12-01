@@ -200,7 +200,7 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
                     flow.skipRemainingCrop { byPath[it] }
                 } else flow.submitCropResult(bytes.single())
                 if (accepted) afterSubmit()
-                else if (flow.cropGrade) feedback.show(s["inputDraft.failed"], isError = true)
+                else feedback.show(s["inputDraft.failed"], isError = true)
             } finally { submitting = false }
         }
     }

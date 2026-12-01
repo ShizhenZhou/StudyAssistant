@@ -87,6 +87,18 @@ class BackupRepositoryIntegrationTest {
             val history=Json.decodeFromString<List<ChatItem>>(target.questionDao().solveSessionOnce(id)!!.conversationJson!!)
             assertEquals(listOf(document),restored.single().documents)
             assertEquals(listOf(document),history.single().documents)
+
+            val damaged = bytes.copyOf().apply { this[0] = (this[0].toInt() xor 1).toByte() }
+            original.writeBytes(damaged)
+            val stagedOriginal = File(prepared.directory, "documents/${document.sha256}")
+            stagedOriginal.writeBytes(damaged)
+            try { repo.merge(prepared); fail("Damaged staged original accepted") } catch (_: DocumentProblem) { }
+            assertArrayEquals(damaged, original.readBytes())
+            stagedOriginal.writeBytes(bytes)
+            val retried = repo.merge(prepared)
+            assertEquals(0, retried.questions)
+            assertEquals(1, retried.skipped)
+            assertArrayEquals(bytes, original.readBytes())
         } finally { original.delete(); closeFixture(source); closeFixture(target); work.deleteRecursively() }
     }
 

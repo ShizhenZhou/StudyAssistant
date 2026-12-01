@@ -24,9 +24,15 @@ internal object UpdateStorage {
         available: (File) -> Long = ::usableSpace) {
         require(size in 1..UpdateDelta.MAX_APK_SIZE)
         val remaining = (size - partial.length()).coerceAtLeast(0)
-        requireSpace(partial, remaining + size + if (sharedStorage) size else 0, available)
-        requireSpace(destination, if (sharedStorage) remaining + size * 2 else size, available)
+        val handoff = handoffRemaining(destination, size)
+        requireSpace(partial, remaining + size + if (sharedStorage) handoff else 0, available)
+        requireSpace(destination, handoff + if (sharedStorage) remaining + size else 0, available)
     }
+
+    fun requireHandoffSpace(destination: File, size: Long) = requireSpace(destination, handoffRemaining(destination, size))
+
+    // The worker overwrites only its own destination and truncates it before resuming the handoff.
+    private fun handoffRemaining(destination: File, size: Long) = (size - destination.length()).coerceAtLeast(0)
 
     private fun usableSpace(path: File): Long {
         var existing = path.absoluteFile

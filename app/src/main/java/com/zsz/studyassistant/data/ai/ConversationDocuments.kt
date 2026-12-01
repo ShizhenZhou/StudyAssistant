@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -91,15 +92,23 @@ class DocumentStore(context: Context) {
         }
     }
 
-    /** Also used by backup import, before any DB merge; never deletes or overwrites existing originals. */
-    fun install(source: File, document: ConversationDocument, check: () -> Unit = {}): File {
+    fun install(source: File, document: ConversationDocument, check: () -> Unit = {}): File =
+        install(source, document, repairDamaged = false, check = check)
+
+    /** Only verified backup content can repair an existing, damaged private original. */
+    internal fun restoreOriginal(source: File, document: ConversationDocument, check: () -> Unit): File =
+        install(source, document, repairDamaged = true, check = check)
+
+    private fun install(source: File, document: ConversationDocument, repairDamaged: Boolean, check: () -> Unit): File {
         validateDocument(document)
         if (!Files.isRegularFile(source.toPath(), NOFOLLOW_LINKS) || source.length() != document.size)
             throw DocumentProblem("document.damaged")
         val temp = createTemp("install-")
         try {
             // An existing original needs no second full-size staging file, even on a nearly full disk.
-            val existing = withOriginalsLock { verifiedExistingOriginal(File(directory, document.sha256), document, check) }
+            val existing = withOriginalsLock {
+                verifiedExistingOriginal(File(directory, document.sha256), document, check, repairDamaged)
+            }
             if (existing != null) {
                 if (hash(source, check) != document.sha256) throw DocumentProblem("document.damaged")
                 return existing
@@ -108,7 +117,7 @@ class DocumentStore(context: Context) {
                 copyAndHash(input, temp, document.size, "document.damaged", check)
             }
             if (size != document.size || sha != document.sha256) throw DocumentProblem("document.damaged")
-            return publishVerifiedTemp(temp, document, check)
+            return publishVerifiedTemp(temp, document, repairDamaged, check)
         } finally { temp.delete() }
     }
 
@@ -132,18 +141,26 @@ class DocumentStore(context: Context) {
         return size to digest.digest().hex()
     }
 
-    private fun publishVerifiedTemp(temp: File, document: ConversationDocument, check: () -> Unit): File = withOriginalsLock {
+    private fun publishVerifiedTemp(temp: File, document: ConversationDocument,
+        repairDamaged: Boolean = false, check: () -> Unit): File = withOriginalsLock {
         check()
         val target = File(directory, document.sha256)
-        if (verifiedExistingOriginal(target, document, check) == null)
-            Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE)
+        if (verifiedExistingOriginal(target, document, check, repairDamaged) == null) {
+            check()
+            if (repairDamaged) Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            else Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE)
+        }
         target
     }
 
-    private fun verifiedExistingOriginal(target: File, document: ConversationDocument, check: () -> Unit): File? {
+    private fun verifiedExistingOriginal(target: File, document: ConversationDocument, check: () -> Unit,
+        repairDamaged: Boolean): File? {
         if (!Files.exists(target.toPath(), NOFOLLOW_LINKS)) return null
-        if (!Files.isRegularFile(target.toPath(), NOFOLLOW_LINKS) || target.length() != document.size || hash(target, check) != document.sha256)
+        if (!Files.isRegularFile(target.toPath(), NOFOLLOW_LINKS)) throw DocumentProblem("document.damaged")
+        if (target.length() != document.size || hash(target, check) != document.sha256) {
+            if (repairDamaged) return null
             throw DocumentProblem("document.damaged")
+        }
         if (!target.setLastModified(System.currentTimeMillis())) throw DocumentProblem("document.readFailed")
         return target
     }

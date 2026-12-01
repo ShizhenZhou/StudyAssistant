@@ -213,7 +213,7 @@ object UpdateChecker {
 
     internal data class ManifestEndpoint(val url: String, val api: Boolean = false)
     internal sealed interface ManifestFetch {
-        data class Body(val text: String) : ManifestFetch
+        data class Body(val text: String, val official: Boolean = true) : ManifestFetch
         data object Unavailable : ManifestFetch
         data object Invalid : ManifestFetch
     }
@@ -271,9 +271,6 @@ object UpdateChecker {
         private val rateLimitedApiRoutes: MutableSet<Int> = mutableSetOf()
     ) {
         private val failedRoutes = mutableSetOf<String>()
-        var usedMirror = false
-            private set
-
         fun fork(): FetchSession = FetchSession(config, clientFor, rateLimitedApiRoutes)
 
         fun read(url: String, client: OkHttpClient, limit: Long, accept: String,
@@ -312,7 +309,6 @@ object UpdateChecker {
                             failedRoutes += route
                             return@use
                         }
-                        if (index > 0) usedMirror = true
                         if (body.contentLength() > limit) return ManifestFetch.Invalid
                         val source = body.source()
                         source.request(limit + 1)
@@ -323,7 +319,7 @@ object UpdateChecker {
                             failedRoutes += route
                             return@use
                         }
-                        return ManifestFetch.Body(text)
+                        return ManifestFetch.Body(text, official = index == 0)
                     }
                 } catch (_: SecurityException) {
                     // Some systems deny network access with EACCES rather than IOException.
@@ -337,12 +333,6 @@ object UpdateChecker {
             return ManifestFetch.Unavailable
         }
     }
-
-    private fun fetchManifest(release: ReleaseInfo, assets: List<JsonObject>, session: FetchSession): ReleaseInfo =
-        resolveManifest(release, assets) { endpoint ->
-            session.read(endpoint.url, manifestClient, 65536,
-                if (endpoint.api) "application/octet-stream" else "application/json")
-        }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -541,22 +531,38 @@ object UpdateChecker {
             distribution = distribution) to assets
     }.getOrNull()
 
-    private fun releaseDocument(url: String, session: FetchSession, failureScope: String? = null): JsonElement? {
+    private data class ReleaseDocument(val value: JsonElement, val official: Boolean)
+    private data class DiscoveredRelease(val release: ReleaseInfo, val trusted: Boolean, val directOnly: Boolean = false)
+
+    private fun releaseDocument(url: String, session: FetchSession, failureScope: String? = null): ReleaseDocument? {
         val response = session.read(url, metadataClient, 2_000_000, "application/vnd.github+json",
             failureScope = failureScope)
         // Syntactically/semantically invalid JSON is not a transport failure: never mask it via a mirror.
         return (response as? ManifestFetch.Body)?.let {
-            runCatching { json.parseToJsonElement(it.text) }.getOrNull()
+            runCatching { ReleaseDocument(json.parseToJsonElement(it.text), it.official) }.getOrNull()
         }
     }
 
-    private fun hydrate(value: Pair<ReleaseInfo, List<JsonObject>>, session: FetchSession): ReleaseInfo =
-        fetchManifest(value.first, value.second, session).let { it.copy(notes = visibleReleaseNotes(it.notes)) }
+    private fun hydrate(value: Pair<ReleaseInfo, List<JsonObject>>, session: FetchSession,
+                        officialListing: Boolean): DiscoveredRelease {
+        // Inline metadata has the listing's provenance. For an attachment, the resolver
+        // returns on the first accepted body, so its last body is the only one that can confer authority.
+        var officialManifest = true
+        val release = resolveManifest(value.first, value.second) { endpoint ->
+            session.read(endpoint.url, manifestClient, 65536,
+                if (endpoint.api) "application/octet-stream" else "application/json").also {
+                if (it is ManifestFetch.Body) officialManifest = it.official
+            }
+        }
+        val trusted = officialListing && officialManifest
+        return DiscoveredRelease(release.copy(notes = visibleReleaseNotes(release.notes),
+            mandatory = trusted && release.mandatory), trusted)
+    }
 
-    private fun latest(session: FetchSession): ReleaseInfo? =
-        (releaseDocument(API_LATEST, session) as? JsonObject)?.let(::parseRelease)?.let { hydrate(it, session) }
-
-    private data class CompatHint(val release: ReleaseInfo, val trusted: Boolean, val directOnly: Boolean = false)
+    private fun latest(session: FetchSession): DiscoveredRelease? {
+        val document = releaseDocument(API_LATEST, session) ?: return null
+        return (document.value as? JsonObject)?.let(::parseRelease)?.let { hydrate(it, session, document.official) }
+    }
 
     private fun directCompatManifest(tag: String, channel: Channel, text: String): ReleaseInfo? = runCatching {
         val root = parseManifest(text)
@@ -578,14 +584,14 @@ object UpdateChecker {
     }.getOrNull()
 
     private fun hintedCompatReleases(listSession: FetchSession, deviceSdk: Int,
-                                     listedTags: Set<String>): Pair<CompatHint?, CompatHint?> {
+                                     listedTags: Set<String>): Pair<DiscoveredRelease?, DiscoveredRelease?> {
         val hintsSession = listSession.fork()
         val response = hintsSession.read(COMPAT_HINTS_URL, manifestClient, 4096, "application/json")
-        val hints = (response as? ManifestFetch.Body)?.let {
-            runCatching { json.parseToJsonElement(it.text.removePrefix("\uFEFF")) as? JsonObject }.getOrNull()
-        }?.takeIf { it["schema"] == JsonPrimitive(1) } ?: return null to null
+            as? ManifestFetch.Body ?: return null to null
+        val hints = runCatching { json.parseToJsonElement(response.text.removePrefix("\uFEFF")) as? JsonObject }
+            .getOrNull()?.takeIf { it["schema"] == JsonPrimitive(1) } ?: return null to null
 
-        fun discover(key: String, channel: Channel): CompatHint? {
+        fun discover(key: String, channel: Channel): DiscoveredRelease? {
             val tag = (hints[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
             val beta = channel == Channel.BETA
             if (!isCompatHintTag(tag) || betaSuffix.containsMatchIn(tag.removeSuffix("_Compat")) != beta) return null
@@ -600,7 +606,7 @@ object UpdateChecker {
                     officialOnly = true, rejectHttpErrors = true)) {
                     is ManifestFetch.Body -> return directCompatManifest(tag, channel, direct.text)
                         ?.takeIf { inCurrentDistribution(it, "compat", deviceSdk) }
-                        ?.let { CompatHint(it, trusted = false, directOnly = true) }
+                        ?.let { DiscoveredRelease(it, trusted = false, directOnly = true) }
                     ManifestFetch.Invalid -> return null
                     ManifestFetch.Unavailable -> Unit
                 }
@@ -608,14 +614,14 @@ object UpdateChecker {
             val rest = if (official == ManifestFetch.Unavailable && session.config.enabled)
                 session.read(url, metadataClient, 2_000_000, accept, url, rejectHttpErrors = true)
             else official
-            val body = (rest as? ManifestFetch.Body)?.text ?: return null
-            val document = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
+            val body = rest as? ManifestFetch.Body ?: return null
+            val document = runCatching { json.parseToJsonElement(body.text) as? JsonObject }.getOrNull() ?: return null
             if (document["tag_name"] != JsonPrimitive(tag) || document["draft"] != JsonPrimitive(false) ||
                 document["prerelease"] != JsonPrimitive(beta)) return null
             val candidate = parseRelease(document)?.takeIf { it.first.channel == channel } ?: return null
-            return hydrate(candidate, session).takeIf {
-                it.channel == channel && inCurrentDistribution(it, "compat", deviceSdk)
-            }?.let { CompatHint(it, trusted = !hintsSession.usedMirror && !session.usedMirror) }
+            return hydrate(candidate, session, response.official && body.official).takeIf {
+                it.release.channel == channel && inCurrentDistribution(it.release, "compat", deviceSdk)
+            }
         }
 
         // Each channel can use a different route. A mirrored beta cannot affect stable trust.
@@ -627,7 +633,7 @@ object UpdateChecker {
         if (BuildConfig.DISTRIBUTION == "compat") return@withContext fetchAvailable(context)?.stable
         val session = FetchSession(context?.let(UpdateTransport::load) ?: UpdateTransport.Config(),
             clientFor = { UpdateHttpCache.client(context, it) })
-        latest(session)?.takeIf { inCurrentDistribution(it) }?.let { if (session.usedMirror) it.copy(mandatory = false) else it }
+        latest(session)?.release?.takeIf { inCurrentDistribution(it) }
     }
 
     /** Attachment metadata may reveal that an apparent stable candidate is actually beta. */
@@ -681,88 +687,98 @@ object UpdateChecker {
         // installation cannot miss an ENF release beyond the first 30/100 entries.
         val session = FetchSession(config, clientFor)
         val parsed = mutableListOf<Pair<ReleaseInfo, List<JsonObject>>>()
+        val listedSources = mutableMapOf<String, Boolean>()
         val listedCompatTags = mutableSetOf<String>()
+        var officialHistory = true
         var complete = false
         // Ordinary pagination failures leave /latest and manifest requests available.
         for (page in 1..100) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val document = releaseDocument("$RELEASES_API?per_page=100&page=$page", session, RELEASES_API) as? JsonArray
-                ?: break
-            parsed += document.mapNotNull {
+            val document = releaseDocument("$RELEASES_API?per_page=100&page=$page", session, RELEASES_API) ?: break
+            val entries = document.value as? JsonArray ?: break
+            officialHistory = officialHistory && document.official
+            parsed += entries.mapNotNull {
                 val release = it as? JsonObject ?: return@mapNotNull null
                 if (distribution == "compat") {
                     (release["tag_name"] as? JsonPrimitive)?.contentOrNull
                         ?.takeIf(::isCompatHintTag)?.let(listedCompatTags::add)
                 }
-                parseRelease(release)
+                val candidate = parseRelease(release) ?: return@mapNotNull null
+                // Official pages are read first. Keep their asset identities when a later page repeats them.
+                candidate.takeIf { listedSources.putIfAbsent(it.first.assetUrl, document.official) == null }
             }
-            if (document.size < 100) { complete = true; break }
+            if (entries.size < 100) { complete = officialHistory; break }
         }
-        val resolved = mutableMapOf<String, ReleaseInfo>()
-        fun once(candidate: Pair<ReleaseInfo, List<JsonObject>>) =
-            resolved.getOrPut(candidate.first.assetUrl) { hydrate(candidate, session) }
-        var result = resolveAvailable(parsed, distribution, deviceSdk, ::once)
+        val resolved = mutableMapOf<String, DiscoveredRelease>()
+        fun once(candidate: Pair<ReleaseInfo, List<JsonObject>>) = resolved.getOrPut(candidate.first.assetUrl) {
+            hydrate(candidate, session, listedSources.getValue(candidate.first.assetUrl))
+        }
+        val result = resolveAvailable(parsed, distribution, deviceSdk) { once(it).release }
         val (stableHint, betaHint) = if (distribution == "compat" && (!complete || result.stable == null))
             hintedCompatReleases(session, deviceSdk, listedCompatTags) else null to null
         // Only REST-verified hints can replace a release established by the official listing.
-        val hintedStable = stableHint?.takeIf { it.trusted || result.stable == null }?.release
-        val hintedBeta = betaHint?.takeIf { it.trusted || result.beta == null }?.release
+        val hintedStable = stableHint?.takeIf { it.trusted || result.stable == null }
+        val hintedBeta = betaHint?.takeIf { it.trusted || result.beta == null }
         if (hintedStable != null || hintedBeta != null) complete = false
-        result = result.copy(
-            stable = listOfNotNull(result.stable, hintedStable).maxWithOrNull(::compareReleases),
-            beta = listOfNotNull(result.beta, hintedBeta).maxWithOrNull(::compareReleases)
-        )
-        if (distribution == "main" && result.stable == null) latest(session)?.takeIf { inCurrentDistribution(it, distribution, deviceSdk) }?.let { fallback ->
-            result = if (fallback.channel == Channel.STABLE) result.copy(stable = fallback)
-            else result.copy(beta = listOfNotNull(result.beta, fallback).maxWithOrNull(::compareReleases))
+        val order = Comparator<DiscoveredRelease> { a, b -> compareReleases(a.release, b.release) }
+        var stable = listOfNotNull(result.stable?.let { resolved[it.assetUrl] }, hintedStable).maxWithOrNull(order)
+        var beta = listOfNotNull(result.beta?.let { resolved[it.assetUrl] }, hintedBeta).maxWithOrNull(order)
+        if (distribution == "main" && stable == null) latest(session)
+            ?.takeIf { inCurrentDistribution(it.release, distribution, deviceSdk) }?.let { fallback ->
+                complete = false
+                if (fallback.release.channel == Channel.STABLE) stable = fallback
+                else beta = listOfNotNull(beta, fallback).maxWithOrNull(order)
+            }
+
+        fun embedded(candidate: Pair<ReleaseInfo, List<JsonObject>>): DiscoveredRelease? {
+            val release = candidate.first
+            val inline = inlineManifest.findAll(release.notes).toList().singleOrNull() ?: return null
+            if (Regex(Regex.escape(MANIFEST_MARKER)).findAll(release.notes).count() != 1) return null
+            val manifest = withManifest(release, inline.groupValues[1]) ?: return null
+            val trusted = listedSources.getValue(release.assetUrl)
+            return DiscoveredRelease(withAvailableDeltas(manifest, candidate.second).copy(
+                notes = visibleReleaseNotes(manifest.notes), mandatory = trusted && manifest.mandatory), trusted)
         }
-        if (context != null) {
-            val installed = installedVersion(context)
-            val history = parsed.filter { it.first.channel == Channel.STABLE &&
-                it.first.distribution == distribution }.mapNotNull { candidate ->
-                // Modern releases carry verified inline metadata: no per-release request.
-                // Older unrelated releases need no attachment fetch. ENF names are a hint
-                // to fetch metadata, never sufficient authority to require an update.
-                val inline = inlineManifest.findAll(candidate.first.notes).toList()
-                val embedded = inline.singleOrNull()?.takeIf {
-                    Regex(Regex.escape(MANIFEST_MARKER)).findAll(candidate.first.notes).count() == 1
-                }?.let { withManifest(candidate.first, it.groupValues[1]) }
-                when {
-                    resolved.containsKey(candidate.first.assetUrl) -> resolved[candidate.first.assetUrl]
-                    embedded != null -> withAvailableDeltas(embedded, candidate.second).copy(notes = visibleReleaseNotes(embedded.notes))
-                    compareVersions(candidate.first.displayVersion, installed) >= 0 ||
-                        candidate.first.assetName.endsWith("-ENF.apk") ||
-                        candidate.first.assetName.startsWith("SA-ENF-") -> once(candidate)
-                    else -> null
-                }
-            } + listOfNotNull(result.stable, hintedStable)
-            // An unavailable manifest must not revoke a previously confirmed requirement.
-            if (history.any { it.compatibilityIssue != null }) complete = false
-            result = result.copy(stable = stableUpdate(history, deviceSdk, distribution) { hasUpdate(context, it) }
-                ?: result.stable)
+
+        val installed = context?.let(::installedVersion)
+        val history = parsed.filter { it.first.channel == Channel.STABLE &&
+            it.first.distribution == distribution }.mapNotNull { candidate ->
+            val release = candidate.first
+            // ENF names can trigger a metadata request. Only an official manifest can establish a requirement.
+            resolved[release.assetUrl] ?: embedded(candidate) ?: if (installed != null &&
+                (compareVersions(release.displayVersion, installed) >= 0 || release.assetName.endsWith("-ENF.apk") ||
+                    release.assetName.startsWith("SA-ENF-"))) once(candidate) else null
+        } + listOfNotNull(stable, hintedStable)
+        // A mirrored or unavailable manifest cannot revoke a previously confirmed requirement.
+        if (history.any { !it.trusted || it.release.compatibilityIssue != null }) complete = false
+        val updates = history.filter { context == null || hasUpdate(context, it.release) }
+        val required = stableUpdate(updates.filter { it.trusted }.map { it.release }, deviceSdk, distribution) { true }
+            ?.takeIf { it.mandatory }
+        if (required != null) {
+            // A real requirement must always point to an independently confirmed installable release.
+            stable = DiscoveredRelease(required, trusted = true)
+        } else if (context != null) {
+            stable = updates.filter { it.release.channel == Channel.STABLE &&
+                compatibilityError(it.release, deviceSdk, distribution) == null }.maxWithOrNull(order) ?: stable
         }
+
         // Reuse inline manifests from the same release listing; no requests per intermediate version.
-        val deltaReleases = parsed.mapNotNull { candidate ->
-            resolved[candidate.first.assetUrl] ?: inlineManifest.findAll(candidate.first.notes).toList().singleOrNull()
-                ?.takeIf { Regex(Regex.escape(MANIFEST_MARKER)).findAll(candidate.first.notes).count() == 1 }
-                ?.let { withManifest(candidate.first, it.groupValues[1])?.let { value -> withAvailableDeltas(value, candidate.second) } }
-        }.plus(listOfNotNull(hintedStable, hintedBeta)).filter { compatibilityError(it, deviceSdk, distribution) == null }
-        fun withDeltaHistory(target: ReleaseInfo?, hint: CompatHint?): ReleaseInfo? {
-            if (target == null || hint?.directOnly == true && hint.release.assetUrl == target.assetUrl) return target
+        val deltaReleases = parsed.mapNotNull { resolved[it.first.assetUrl] ?: embedded(it) }
+            .plus(listOfNotNull(hintedStable, hintedBeta))
+            .filter { compatibilityError(it.release, deviceSdk, distribution) == null }
+        fun withDeltaHistory(discovered: DiscoveredRelease?): ReleaseInfo? {
+            val target = discovered?.release ?: return null
+            if (discovered.directOnly) return target
             return target.copy(deltaHistory = deltaReleases
+                .filter { !target.mandatory || it.trusted }.map { it.release }
                 .filter { compareReleases(it, target) <= 0 }
                 .flatMap { source -> source.deltas.mapNotNull { delta -> source.assetSha256?.let {
                     UpdateDeltaStep(delta, it, source.assetSize, source.tagName)
                 } } }.distinct())
         }
-        // Mirror JSON and direct-only manifests can supply optional updates. Only verified
-        // release metadata can change a requirement previously confirmed directly with GitHub.
-        // UpdatePromptStore preserves that existing requirement when historyComplete is false.
-        val metadataTrusted = !session.usedMirror && (hintedStable == null || stableHint?.trusted == true)
-        val stable = withDeltaHistory(result.stable, stableHint)?.let { if (metadataTrusted) it else it.copy(mandatory = false) }
-        return result.copy(stable = stable, beta = withDeltaHistory(result.beta, betaHint),
-            historyComplete = complete && metadataTrusted,
-            metadataTrusted = metadataTrusted).takeIf { it.stable != null || it.beta != null }
+        return AvailableReleases(stable = withDeltaHistory(stable), beta = withDeltaHistory(beta),
+            historyComplete = complete, metadataTrusted = stable?.trusted ?: complete)
+            .takeIf { it.stable != null || it.beta != null }
     }
 
     /** 下载到 [dest]，[onProgress] 回调 0..100（-1 表示总长度未知） */
