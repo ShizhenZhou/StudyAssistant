@@ -4,9 +4,13 @@ import android.graphics.Bitmap
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.net.SocketTimeoutException
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
@@ -326,7 +330,11 @@ object StudyAssistant {
         val original = attachDocuments(localPrepared, documents, accountKey)
         val budget = AiRequestPolicy.budget(task, thinkingEnabled, webEnabled)
         owner.usedWeb = webEnabled
-        val prepared = AiImageUploads.cache.prepare(original, accountKey, documentStore?.imageReferences)
+        val firstResponse = TimeSource.Monotonic.markNow()
+        fun firstResponseRemaining(): Long = (55_000 - firstResponse.elapsedNow().inWholeMilliseconds)
+            .takeIf { it > 0 } ?: throw SocketTimeoutException("Stream first response timeout")
+        val prepared = AiImageUploads.cache.prepare(original, accountKey, documentStore?.imageReferences,
+            onUpload = { onToolProgress?.invoke("solve.uploadingImages") })
         fun request(input: List<DeepSeekMessage>) = DeepSeekRequest(
             model = model, messages = if (webEnabled) input else input.map { it.copy(reasoningContent = null, serverToolCalls = null) }, maxTokens = budget.tokens,
             stream = true, streamOptions = StreamOptions(includeUsage = true),
@@ -335,24 +343,41 @@ object StudyAssistant {
             tools = if (webEnabled) listOf(DeepSeekTool("deepseek_web_search"), DeepSeekTool("deepseek_read_url")) else null,
             title = if (requestTitle) ConversationTitleOption(true) else null
         )
-        suspend fun open(input: List<DeepSeekMessage>): Pair<retrofit2.Call<ResponseBody>, ResponseBody> {
+        var retriedBeforeSending = false
+        suspend fun openOnce(request: DeepSeekRequest, forceConnection: Boolean): Triple<retrofit2.Call<ResponseBody>, ResponseBody, AiStreamAttempt> {
+            ApiClient.refreshStreamConnection(documentStore?.context, force = forceConnection)
             val sent = CompletableDeferred<Unit>()
-            val call = ApiClient.deepSeekStream.chatStream(request(input), "Bearer $accountKey",
-                Runnable { sent.complete(Unit) })
+            val attempt = AiStreamAttempt { sent.complete(Unit) }
+            val call = ApiClient.deepSeekStream.chatStream(request, "Bearer $accountKey", attempt)
             var pendingBody: ResponseBody? = null
             return try {
-                val body = awaitStreamHeaders(sent) {
-                    awaitStreamBody(call, owner).also { pendingBody = it }
-                }
-                call to body
+                val body = withTimeoutOrNull(firstResponseRemaining()) {
+                    awaitStreamHeaders(sent, onRequestSent = { onToolProgress?.invoke("solve.waitingResponse") }) {
+                        awaitStreamBody(call, owner).also { pendingBody = it }
+                    }
+                } ?: throw SocketTimeoutException("Stream first response timeout")
+                attempt.logStage("response-headers")
+                Triple(call, body, attempt)
             } catch (error: Throwable) {
-                // Connection and header failures occur before the SSE reader takes ownership.
                 pendingBody?.close()
                 owner.finish()
+                attempt.logStage("open-ended")
+                if (!retriedBeforeSending && attempt.failed && !attempt.headersStarted &&
+                    error is IOException && error !is javax.net.ssl.SSLException && error.isConnectionFailure()) {
+                    currentCoroutineContext().ensureActive()
+                    retriedBeforeSending = true
+                    return openOnce(request, forceConnection = true)
+                }
                 throw error
             }
         }
-        val (call, body) = try {
+        suspend fun open(input: List<DeepSeekMessage>): Triple<retrofit2.Call<ResponseBody>, ResponseBody, AiStreamAttempt> {
+            val payload = request(input)
+            ApiClient.checkStreamRequestSize(payload)
+            onToolProgress?.invoke(if (input.any { it.hasInlineImages() }) "solve.uploadingImages" else "solve.waitingResponse")
+            return openOnce(payload, forceConnection = false)
+        }
+        val (call, body, attempt) = try {
             open(prepared.messages)
         } catch (e: AiRequestException) {
             if (!e.fileReferenceRejected) throw e
@@ -381,7 +406,10 @@ object StudyAssistant {
         try {
             body.use { b ->
                 val src = b.source()
-                readStreamChunks(src, completion, call::cancel) { chunk ->
+                onToolProgress?.invoke("solve.waitingResponse")
+                readStreamChunks(src, completion, call::cancel,
+                    firstProgressMillis = minOf(45_000, firstResponseRemaining()),
+                    onFirstProgress = { attempt.logStage("first-progress") }) { chunk ->
                     chunk.usage?.let { usage = it }
                     val choice = chunk.choices.firstOrNull()
                     choice?.serverToolEvent?.let { event ->
@@ -419,7 +447,7 @@ object StudyAssistant {
     private suspend fun awaitStreamBody(call: retrofit2.Call<ResponseBody>, owner: StreamOwner): ResponseBody {
         owner.attach { call.cancel() }
         return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { owner.cancel() }
+            continuation.invokeOnCancellation { call.cancel() }
             if (!continuation.isActive) return@suspendCancellableCoroutine
             call.enqueue(object : retrofit2.Callback<ResponseBody> {
                 override fun onResponse(call: retrofit2.Call<ResponseBody>, response: retrofit2.Response<ResponseBody>) {

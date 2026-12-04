@@ -13,19 +13,27 @@
 사진·텍스트 질문, AI 풀이, 오답 노트와 복습을 위한 개인용 Android 학습 앱입니다. 계정 시스템이나 개발자 서버는 없습니다.
 zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 
-> 호환 버전은 **Android 9–15(API 28–35)** 용입니다. 현재 버전은 v0.7.6.7_Compat(versionCode 155)입니다. v0.6.7.9에서 처음 업데이트할 때는 전체 APK를 수동 설치해야 하며, 이후에는 호환 버전의 업데이트만 받습니다. 메인 브랜치는 Android 16+를 지원하고 GitHub Latest도 메인용으로 유지합니다.
+> 호환 버전은 **Android 9–15(API 28–35)** 용입니다. 현재 버전은 v0.7.6.8_Compat(versionCode 156)입니다. v0.6.7.9에서 처음 업데이트할 때는 전체 APK를 수동 설치해야 하며, 이후에는 호환 버전의 업데이트만 받습니다. 메인 브랜치는 Android 16+를 지원하고 GitHub Latest도 메인용으로 유지합니다.
 
 [Study Assistant · README](../readme/README.ko.md)
 
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.6.7_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.7_Compat)
+- **Android 9–15** · [호환 버전 v0.7.6.8_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.8_Compat)
 
 [전체 릴리스](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 버전 기록
 
+
+### v0.7.6.8_Compat
+
+- 📚 확인을 반복해도 오답 노트 저장이 취소되지 않으며, 처음 저장하는 동안 편집한 대화와 북마크도 보존됩니다.
+- 🗄️ 데이터베이스 마이그레이션 전 백업은 복사본을 동기화하고 크기를 확인한 뒤 확정합니다.
+- 🌐 첫 응답에 공통 시간 제한을 적용하고 요청 단계를 표시하며, 네트워크 전환 후 연결 복구를 개선했습니다.
+- 💬 잔액 부족, 요청 제한, 서버 과부하를 구분하고 원래 질문을 다시 시도할 수 있습니다. 이미지가 많은 요청은 전송 전에 크기를 확인합니다.
+- 📌 `versionCode` **156**.
 
 ### v0.7.6.7_Compat
 

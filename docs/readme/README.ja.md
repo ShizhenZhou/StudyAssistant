@@ -16,7 +16,7 @@ zsz が DeepSeek と GPT の支援で開発。
 ## APK のダウンロード
 
 - **Android 16+** · [最新の正式版をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [互換版 v0.7.6.7_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.7_Compat)
+- **Android 9–15** · [互換版 v0.7.6.8_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.8_Compat)
 - [互換版の説明と更新履歴](../compatible/README.ja.md)
 
 この入口は両配布版で共通です。以下の技術情報と履歴はメイン版のものです。互換版の対応範囲と個別の更新履歴は上記の説明をご覧ください。
@@ -62,6 +62,14 @@ AGP **9.5.2**、Gradle wrapper **9.9.2**、JDK **25** · KSP **2.3.14**、compil
 
 ## バージョン履歴
 
+
+### v0.7.6.8
+
+- 📚 確認を繰り返しても間違いノートへの保存が取り消されず、初回保存中の会話編集やブックマークも保持します。
+- 🗄️ データベース移行前のバックアップはコピーを同期し、サイズを確認してから確定します。
+- 🌐 問答の初回応答に共通の制限時間を設け、リクエストの進行状況を表示し、ネットワーク切り替え後の接続復旧を改善しました。
+- 💬 残高不足、リクエスト制限、サーバー混雑を区別し、元の質問を再試行できます。画像の多いリクエストは送信前にサイズを確認します。
+- 📌 `versionCode` **156**.
 
 ### v0.7.6.7
 

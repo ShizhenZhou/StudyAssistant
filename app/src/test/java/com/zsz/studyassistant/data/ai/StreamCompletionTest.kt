@@ -12,6 +12,26 @@ import kotlinx.serialization.json.Json
 import okio.buffer
 
 class StreamCompletionTest {
+    @Test fun rejectsOversizeChatJsonUsingItsEncodedByteCount() {
+        val message = DeepSeekMessage("user", kotlinx.serialization.json.JsonPrimitive("图\n".repeat(64)))
+        val request = DeepSeekRequest("deepseek-flash", listOf(message), stream = true)
+        val bytes = Json.encodeToString(DeepSeekRequest.serializer(), request).toByteArray(Charsets.UTF_8).size.toLong()
+        ApiClient.checkStreamRequestSize(request, bytes)
+        assertThrows(AiRequestTooLarge::class.java) { ApiClient.checkStreamRequestSize(request, bytes - 1) }
+    }
+
+    @Test fun oversizeRetryKeepsOriginalAndLatestImagesAndEarlierText() {
+        fun user(text: String) = StudyAssistant.userMessageWithEncodedImages(text, listOf("AQID"))
+        val original = user("original")
+        val older = user("older")
+        val latest = user("latest")
+        val answer = DeepSeekMessage("assistant", kotlinx.serialization.json.JsonPrimitive("reply"))
+        val trimmed = withoutOlderRequestImages(listOf(original, older, answer, latest))
+        assertEquals(listOf(original, answer, latest), listOf(trimmed[0], trimmed[2], trimmed[3]))
+        assertFalse(trimmed[1].hasInlineImages())
+        assertEquals("[{\"type\":\"text\",\"text\":\"older\"}]", trimmed[1].content.toString())
+    }
+
     @Test fun headerBudgetStartsOnlyAfterTheRequestBodyIsSent() = kotlinx.coroutines.runBlocking {
         val sent = CompletableDeferred<Unit>()
         val cancelled = CompletableDeferred<Unit>()
@@ -114,9 +134,11 @@ class StreamCompletionTest {
         val source = okio.Buffer().writeUtf8("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"step\"}}]}\n" +
             "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n")
         var cancelled = false
+        var firstProgressCount = 0
         val completion = StreamCompletion()
         var answer: String? = null
-        readStreamChunks(source, completion, { cancelled = true }, firstProgressMillis = 250) { chunk ->
+        readStreamChunks(source, completion, { cancelled = true }, firstProgressMillis = 250,
+            onFirstProgress = { firstProgressCount++ }) { chunk ->
             val delta = chunk.choices.single().delta
             if (delta?.reasoningContent != null) delay(300)
             if (delta?.content != null) answer = delta.content
@@ -124,6 +146,7 @@ class StreamCompletionTest {
         completion.requireComplete()
         assertEquals("answer", answer)
         assertFalse(cancelled)
+        assertEquals(1, firstProgressCount)
     }
 
     @Test fun slowOptionalImageUploadFallsBackToInlineAndKeepsCooldown() = kotlinx.coroutines.runBlocking {

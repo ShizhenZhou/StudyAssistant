@@ -9,6 +9,13 @@ import retrofit2.Response
 class AiRequestException internal constructor(response: Response<ResponseBody>,
     val fileReferenceRejected: Boolean, val parameter: String?, val contextTooLong: Boolean = false) : HttpException(response)
 
+internal class AiRequestTooLarge : Exception()
+
+internal fun Exception.isRetryableAiResponse(): Boolean = this is AiRequestException && code() in setOf(429, 500, 502, 503, 504)
+
+internal fun Exception.isAiRequestTooLarge(): Boolean = this is AiRequestTooLarge ||
+    (this is AiRequestException && code() == 413)
+
 internal data class AiErrorDetails(val fileReferenceRejected: Boolean, val parameter: String?,
     val contextTooLong: Boolean = false)
 

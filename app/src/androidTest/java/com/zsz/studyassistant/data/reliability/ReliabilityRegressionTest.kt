@@ -231,7 +231,11 @@ class ReliabilityRegressionTest {
         assertHistorySaves(useLegacyEmptyText = true)
     }
 
-    private suspend fun assertHistorySaves(useLegacyEmptyText: Boolean) {
+    @Test fun repeatedSaveKeepsBookmarkAddedDuringFirstSave() = runBlocking {
+        assertHistorySaves(useLegacyEmptyText = false, editDuringSave = true)
+    }
+
+    private suspend fun assertHistorySaves(useLegacyEmptyText: Boolean, editDuringSave: Boolean = false) {
         val createdAt = System.currentTimeMillis() - 60_000
         val questionId = id(createdAt)
         val questionText = "Synthetic history question"
@@ -246,9 +250,19 @@ class ReliabilityRegressionTest {
             assertTrue(model.loadSolveSession(questionId))
             assertEquals(questionText, model.pendingQuestionText())
             model.saveToNotebook(null, null)
+            if (editDuringSave) {
+                model.saveToNotebook(null, null)
+                val key = checkNotNull(model.chatItems.last().messageKey)
+                val hash = java.security.MessageDigest.getInstance("SHA-256").digest(answerText.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+                val anchor = com.zsz.studyassistant.QuoteAnchor(key, "body", 0, answerText.length, hash)
+                assertEquals("bookmark.saved", model.addBookmark(answerText, anchor))
+                model.startNewQuestion()
+            }
         }
         awaitCondition {
-            withContext(Dispatchers.Main) { model.savedToNotebook || model.error != null }
+            if (editDuringSave) dao.heavyOnce(questionId)?.conversationJson?.contains("bookmarks") == true
+            else withContext(Dispatchers.Main) { model.savedToNotebook || model.error != null }
         }
         assertNull(model.error)
         val saved = checkNotNull(dao.heavyOnce(questionId))
@@ -257,6 +271,7 @@ class ReliabilityRegressionTest {
         assertEquals(createdAt, saved.createdAt)
         val savedMessages = kotlinx.serialization.json.Json.decodeFromString<List<ChatItem>>(checkNotNull(saved.conversationJson))
         assertEquals(messages.map { it.role to it.content }, savedMessages.map { it.role to it.content })
+        if (editDuringSave) assertEquals(answerText, savedMessages.first().bookmarks.single().text)
         assertNotNull(dao.reviewFor(questionId))
         val history = dao.allSolveSessionsOnce().single()
         assertEquals(questionId, history.savedQuestionId)

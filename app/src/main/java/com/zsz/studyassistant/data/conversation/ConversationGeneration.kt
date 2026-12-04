@@ -62,7 +62,7 @@ internal class ConversationGeneration(
                 )
                 if (!current() || messages.isEmpty()) return@launch
                 val reply = withContext(Dispatchers.IO) {
-                    if (request.refreshIdleConnections) ApiClient.evictIdleConnections()
+                    if (request.refreshIdleConnections) ApiClient.refreshStreamConnection(app, force = true)
                     StudyAssistant.chatStream(request.model, messages, documentStore = documentStore(),
                         onDelta = delta@{ delta ->
                             body.append(delta)
@@ -102,7 +102,8 @@ internal class ConversationGeneration(
                 val parsed = ThinkingOutput.split(body.toString(), request.prefix)
                 val partial = parsed.body
                 val networkFailure = !aborted && messages.isNotEmpty() && e.isConnectionFailure()
-                keepPartial = partial.isNotBlank() || aborted || e is StreamIncompleteException || networkFailure
+                keepPartial = partial.isNotBlank() || aborted || e is StreamIncompleteException || networkFailure ||
+                    e.isRetryableAiResponse() || e.isAiRequestTooLarge()
                 if (current()) events.interrupted(e, partial,
                     thinking.toString().takeIf { it.isNotEmpty() } ?: parsed.thinking, messages, aborted, keepPartial, networkFailure)
                 if (e is CancellationException) throw e

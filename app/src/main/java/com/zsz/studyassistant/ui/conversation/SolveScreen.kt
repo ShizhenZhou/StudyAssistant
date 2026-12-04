@@ -322,7 +322,8 @@ fun SolveScreen(
     }
     val pendingAnswerIndex = mappedMessages.indexOfFirst { message -> vm.chatItems.any { it.answerPending && it.messageKey == message.messageKey } }
     val restoringAnswer = vm.restoringInitialAnswer && pendingAnswerIndex >= 0
-    val messages = remember(mappedMessages, vm.streamingText, vm.streamInterrupted, vm.thinkingText, vm.thinkingDone, vm.thinkingEnabled, s, restoringAnswer) {
+    val messages = remember(mappedMessages, vm.streamingText, vm.streamInterrupted, vm.thinkingText, vm.thinkingDone,
+        vm.thinkingEnabled, vm.toolProgress, vm.retryAiRequest, s, restoringAnswer) {
         val mapped = mappedMessages
         // 流式：把已生成的部分作为一条「正在生成」的助手气泡实时渲染（末尾光标提示未完成）
         val live = vm.streamingText
@@ -332,14 +333,15 @@ fun SolveScreen(
             // 空内容也显示中断状态和继续生成入口。
             vm.streamInterrupted -> mapped + ChatMsg(
                 role = "assistant",
-                content = live.ifEmpty { s["solve.generationInterrupted"] } + "\n\n[[CONTINUE|" + s["solve.continue"] + "]]",
+                content = live.ifEmpty { s["solve.generationInterrupted"] } + "\n\n[[CONTINUE|" +
+                    s[if (vm.retryAiRequest) "solve.retryRequest" else "solve.continue"] + "]]",
                 images = emptyList(),
                 thinking = if (vm.thinkingEnabled) vm.thinkingText else null,
                 thinkingOpen = true,
                 thinkingDone = vm.thinkingDone
             )
             live.isEmpty() -> mapped + ChatMsg(role = "assistant",
-                content = s[if (vm.thinkingText.isNullOrEmpty()) "solve.waitingResponse" else "solve.thinking"],
+                content = s[vm.toolProgress ?: if (vm.thinkingText.isNullOrEmpty()) "solve.waitingResponse" else "solve.thinking"],
                 images = emptyList(), thinking = if (vm.thinkingEnabled) vm.thinkingText else null,
                 thinkingOpen = true, thinkingDone = vm.thinkingDone)
             // 流式全程 thinkingOpen=true：思考结束不再自动收起（否则"正文一出思考块就被吞"）
@@ -709,7 +711,7 @@ fun SolveScreen(
                                 // ★ 2026-10-14（用户要求）：点「存错题本」**不再**触发 AI 实时判断 ——
                                 //   预置分类/标签在"解答完成"时就已经拿好了（建议只影响还没存的题）。
                                 onClick = { categoryDialogFor = "save" },
-                                enabled = vm.chatItems.isNotEmpty() && !vm.busy,
+                                enabled = vm.canSaveToNotebook,
                                 contentPadding = smallPad,
                                 modifier = lastSlotModifier
                             ) {
@@ -812,8 +814,10 @@ fun SolveScreen(
                     suggestedTagNames = frozenTags,
                     duplicateOf = dupOf,
                     onConfirm = { name, cid, tagNames, tagIds ->
-                        vm.saveToNotebook(name, cid, tagNames, tagIds)
-                        categoryDialogFor = null
+                        if (vm.canSaveToNotebook) {
+                            vm.saveToNotebook(name, cid, tagNames, tagIds)
+                            categoryDialogFor = null
+                        }
                     },
                     onDismiss = { categoryDialogFor = null }
                 )
@@ -856,6 +860,11 @@ fun SolveScreen(
                 Card(Modifier.fillMaxWidth().padding(8.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(err, color = MaterialTheme.colorScheme.error)
+                        if (vm.canRetryWithoutOlderImages) {
+                            TextButton(onClick = vm::retryWithoutOlderImages, enabled = !vm.busy && !vm.dataBusy) {
+                                Text(s["solve.retryWithoutOlderImages"])
+                            }
+                        }
                         TextButton(onClick = { vm.clearError() }) { Text(s["solve.gotIt"]) }
                     }
                 }

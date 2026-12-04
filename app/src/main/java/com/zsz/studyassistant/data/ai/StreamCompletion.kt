@@ -34,6 +34,7 @@ internal suspend fun <T : Any> awaitStreamHeaders(
     sent: Deferred<Unit>,
     sendMillis: Long = 30_000,
     headersMillis: Long = 20_000,
+    onRequestSent: suspend () -> Unit = {},
     operation: suspend () -> T
 ): T = coroutineScope {
     val response = async { operation() }
@@ -44,8 +45,10 @@ internal suspend fun <T : Any> awaitStreamHeaders(
         }
     } ?: throw SocketTimeoutException("Stream request send timeout")
     if (!awaitingHeaders) response.await()
-    else withTimeoutOrNull(headersMillis) { response.await() }
-        ?: throw SocketTimeoutException("Stream response headers timeout")
+    else withTimeoutOrNull(headersMillis) {
+        onRequestSent()
+        response.await()
+    } ?: throw SocketTimeoutException("Stream response headers timeout")
 }
 
 /** Cancel the specific HTTP call on expiry, including when the reader is blocked in socket IO. */
@@ -90,6 +93,7 @@ internal suspend fun readStreamChunks(
     firstProgressMillis: Long = 45_000,
     idleProgressMillis: Long = 120_000,
     terminalGraceMillis: Long = 2_000,
+    onFirstProgress: () -> Unit = {},
     onChunk: suspend (StreamChunk) -> Unit
 ) {
     suspend fun nextChunk(): StreamChunk? {
@@ -100,13 +104,20 @@ internal suspend fun readStreamChunks(
         }
         return null
     }
+    var firstProgress = true
     withStreamReadDeadline(cancelCall, firstProgressMillis, idleProgressMillis) { markProgress ->
         while (!completion.hasTerminalStatus) {
             val chunk = nextChunk() ?: break
             val choice = chunk.choices.firstOrNull()
             val delta = choice?.delta
             if (completion.hasTerminalStatus || !delta?.content.isNullOrEmpty() || !delta?.reasoningContent.isNullOrEmpty() ||
-                choice?.serverToolEvent?.let(::toolProgressKey) != null) markProgress()
+                choice?.serverToolEvent?.let(::toolProgressKey) != null) {
+                markProgress()
+                if (firstProgress) {
+                    firstProgress = false
+                    onFirstProgress()
+                }
+            }
             onChunk(chunk)
         }
     }

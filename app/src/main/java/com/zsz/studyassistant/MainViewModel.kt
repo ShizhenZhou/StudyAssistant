@@ -19,6 +19,9 @@ import com.zsz.studyassistant.data.StudyStatistics
 import com.zsz.studyassistant.data.SolveRequestLifecycle
 import com.zsz.studyassistant.data.continuationContext
 import com.zsz.studyassistant.data.messagesForRequest
+import com.zsz.studyassistant.data.isAiRequestTooLarge
+import com.zsz.studyassistant.data.isRetryableAiResponse
+import com.zsz.studyassistant.data.withoutOlderRequestImages
 import com.zsz.studyassistant.data.DeepSeekMessage
 import com.zsz.studyassistant.data.gradingInput
 import com.zsz.studyassistant.data.reviewGradingInput
@@ -418,12 +421,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var networkError by mutableStateOf(false)
         private set
+    var retryAiRequest by mutableStateOf(false)
+        private set
+    var canRetryWithoutOlderImages by mutableStateOf(false)
+        private set
     private var saving: Boolean
         get() = sessionRecordBinding.saving
         set(value) { sessionRecordBinding.saving = value }
-    private var cancelPending: Boolean
-        get() = sessionRecordBinding.cancelPending
-        set(value) { sessionRecordBinding.cancelPending = value }
+    val canSaveToNotebook: Boolean get() = !dataBusy && !busy && !saving && chatItems.isNotEmpty()
     private var isPhoto = false
     /** 本次会话是否来自「图文提问」（用于标题统一为"解题"） */
     var askMode by mutableStateOf(false)
@@ -447,10 +452,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         var id: QuestionId? = null,
         var createdAt: Long = 0L,
         var source: String? = null,
-        var saving: Boolean = false,
-        var cancelPending: Boolean = false,
         var historyAllowed: Boolean = false
-    )
+    ) {
+        var saving by mutableStateOf(false)
+        @Volatile var latestNotebookEdit: SaveSnapshot<com.zsz.studyassistant.data.SavePayload>? = null
+    }
 
     internal var solveInputDraft by mutableStateOf(com.zsz.studyassistant.ui.SolveInputDraft())
         private set
@@ -1533,6 +1539,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return when {
             e is com.zsz.studyassistant.data.StreamIncompleteException -> s[e.messageKey]
             e is com.zsz.studyassistant.data.DocumentProblem -> s[e.messageKey]
+            e.isAiRequestTooLarge() -> s["err.requestTooLarge"]
+            e is com.zsz.studyassistant.data.AiRequestException && e.code() == 402 -> s["err.apiBalance"]
+            e is com.zsz.studyassistant.data.AiRequestException && e.code() == 429 -> s["err.apiRateLimited"]
+            e.isRetryableAiResponse() -> s["err.apiUnavailable"]
             e is com.zsz.studyassistant.data.AiRequestException && e.contextTooLong -> s["context.tooLong"]
             e is com.zsz.studyassistant.data.AiRequestException && e.code() in setOf(400, 422) ->
                 s.format("err.invalidParameter", "code" to e.code().toString(), "field" to (e.parameter ?: "—"))
@@ -1629,6 +1639,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearInterruptedState() {
         activeDraft=null
         streamInterrupted = false
+        retryAiRequest = false
+        canRetryWithoutOlderImages = false
         streamingText = null
         thinkingText = null
         thinkingDone = false
@@ -1638,10 +1650,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 继续生成：把已生成部分作为 assistant 上文，要求模型接着往下写（不重复、不重开） */
-    fun continueGeneration() {
+    fun continueGeneration() = resumeGeneration(omitOlderImages = false)
+
+    fun retryWithoutOlderImages() {
+        if (canRetryWithoutOlderImages) resumeGeneration(omitOlderImages = true)
+    }
+
+    private fun resumeGeneration(omitOlderImages: Boolean) {
         val next = requestLifecycle.continuation ?: return
         if (busy || dataBusy || !streamInterrupted) return
-        val context = next.context
+        val context = if (omitOlderImages) next.context.copy(messages = withoutOlderRequestImages(next.context.messages))
+            else next.context
         streamCall(next.model, context.messagesForRequest(next.webEnabled), context.prefix, next.onDone,
             replyAction = next.action, useWeb = next.webEnabled, webHistory = context.history,
             webAnnotations = context.annotations, prepare = next.prepare,
@@ -1699,10 +1718,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     error = null
                     networkError = false
                     streamInterrupted = false
+                    retryAiRequest = false
+                    canRetryWithoutOlderImages = false
                     streamingText = prefix
                     thinkingText = null
                     thinkingDone = false
-                    toolProgress = null
+                    toolProgress = "solve.preparingRequest"
                     completedAiContext = null
                 }
                 override suspend fun prepared(messages: List<DeepSeekMessage>) {
@@ -1722,6 +1743,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 override fun reasoning(text: String, checkpoint: Boolean) {
                     thinkingText = text
+                    if (toolProgress == "solve.waitingResponse") toolProgress = "solve.thinking"
                     activeDraft = activeDraft?.copy(thinking = text)
                     if (checkpoint) checkpointDraft(refresh = false)
                 }
@@ -1772,12 +1794,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (!isCurrent()) return
                     if (keepPartial) {
                         streamInterrupted = true
+                        val context = continuationContext(plainBase ?: messages, partial, if (useWeb) prefix else "",
+                            useWeb, webHistory, webAnnotations, owner.resumableContext)
                         requestLifecycle.continuation = SolveRequestLifecycle.Continuation(
-                            model, replyAction, useWeb,
-                            continuationContext(plainBase ?: messages, partial, if (useWeb) prefix else "",
-                                useWeb, webHistory, webAnnotations, owner.resumableContext),
+                            model, replyAction, useWeb, context,
                             prepare.takeIf { messages.isEmpty() }, onDone
                         )
+                        retryAiRequest = partial.isBlank() && error.isRetryableAiResponse()
+                        canRetryWithoutOlderImages = error.isAiRequestTooLarge() && context.prefix.isBlank() &&
+                            withoutOlderRequestImages(context.messages) != context.messages
                         // 空内容也保留中断气泡和继续生成入口。
                         streamingText = partial
                     } else {
@@ -2542,9 +2567,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 保存到错题本（带分类）。name 非空→新建分类；categoryId 为 null→暂不分类 */
     fun saveToNotebook(name: String?, categoryId: Long?, tagNames: List<String> = emptyList(), tagIds: List<Long> = emptyList()) {
-        if(dataBusy) return
-        if (saving) { cancelPending = true; return }
-        if (savedQuestionId != null) return
+        if (!canSaveToNotebook || savedQuestionId != null) return
         val q = pendingQuestionText().ifBlank { return }
         val binding = sessionRecordBinding
         val openRequest = openRequests.snapshot()
@@ -2558,59 +2581,65 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val selectedTagNames = tagNames.toList()
         val now = System.currentTimeMillis()
         saving = true
-        cancelPending = false
-        viewModelScope.launch {
+        viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
-                val prepared = withContext(Dispatchers.Default) {
-                    val decoded = imageKeys.map {
-                        runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull()
-                    }
-                    val primary = primaryImage ?: decoded.firstOrNull()
-                    val images = decoded.filterNotNull()
-                    Triple(conversation.value, primary, images.ifEmpty { listOfNotNull(primary) })
-                }
-                val (convJson, img, allImgBytes) = prepared
-                val db = AppDatabase.get(getApplication())
                 var reusedQuestion: Question? = null
-                val saved = notebookWriteMutex.withLock { db.withWriteTransaction {
-                    if (binding.cancelPending || stableId in deletionState.value.questionIds) return@withWriteTransaction null
-                    val existingQuestion = dao.heavyOnce(stableId)
-                    if (existingQuestion != null) {
-                        // Explicit save can restore this ID, but must not replace a newer notebook copy.
-                        if (existingQuestion.deleted) dao.restore(stableId)
-                        reusedQuestion = existingQuestion.copy(deleted = false)
-                        dao.linkExistingSession(stableId)
-                        return@withWriteTransaction Triple(stableId, existingQuestion.categoryId, dao.tagIdsForQuestion(stableId))
+                var appliedEdit: SaveSnapshot<com.zsz.studyassistant.data.SavePayload>? = null
+                var baseline: com.zsz.studyassistant.data.SavePayload? = null
+                val saved = notebookWriteMutex.withLock {
+                    val (convJson, img, allImgBytes) = withContext(Dispatchers.Default) {
+                        val decoded = imageKeys.map {
+                            runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull()
+                        }
+                        val primary = primaryImage ?: decoded.firstOrNull()
+                        val images = decoded.filterNotNull()
+                        Triple(conversation.value, primary, images.ifEmpty { listOfNotNull(primary) })
                     }
-                    val cid = if (!name.isNullOrBlank()) {
-                        dao.insertCategory(Category(name = name.trim()))
-                    } else categoryId
-                    val qid = dao.insertQuestionWithId(Question(id = stableId, text = q, answer = a, imageBytes = img,
-                        conversationJson = convJson, categoryId = cid, createdAt = firstCreatedAt))
-                    writeQuestionImages(qid, allImgBytes, source = "save")
-                    val ids = selectedTagIds.distinct().toMutableList()
-                    for (tn in selectedTagNames.take(5)) {
-                        val n = tn.trim()
-                        if (n.isBlank()) continue
-                        val existing = dao.getAllTagsOnce().firstOrNull { it.name == n }
-                        val tid = existing?.id ?: dao.insertTag(Tag(name = n))
-                        if (tid !in ids) ids += tid
-                    }
-                    val finalIds = ids.take(5)
-                    for (tid in finalIds) dao.insertQuestionTag(QuestionTag(qid, tid))
-                    dao.insertReview(Review(questionId = qid, intervalStep = 0,
-                        nextReviewAt = now, reviewCount = 0))
-                    if (binding.cancelPending) {
-                        dao.clearImages(qid)
-                        dao.clearQuestionTags(qid)
-                        dao.deleteReviewsForQuestions(listOf(qid))
-                        dao.deleteById(qid)
-                        null
-                    } else {
+                    baseline = com.zsz.studyassistant.data.SavePayload(stableId, firstCreatedAt, q, a, convJson)
+                    AppDatabase.get(getApplication()).withWriteTransaction {
+                        if (stableId in deletionState.value.questionIds) return@withWriteTransaction null
+                        val existingQuestion = dao.heavyOnce(stableId)
+                        if (existingQuestion != null) {
+                            // Explicit save can restore this ID, but must not replace a newer notebook copy.
+                            if (existingQuestion.deleted) dao.restore(stableId)
+                            reusedQuestion = existingQuestion.copy(deleted = false)
+                            dao.linkExistingSession(stableId)
+                            return@withWriteTransaction Triple(stableId, existingQuestion.categoryId, dao.tagIdsForQuestion(stableId))
+                        }
+                        val cid = if (!name.isNullOrBlank()) {
+                            dao.insertCategory(Category(name = name.trim()))
+                        } else categoryId
+                        val qid = dao.insertQuestionWithId(Question(id = stableId, text = q, answer = a, imageBytes = img,
+                            conversationJson = convJson, categoryId = cid, createdAt = firstCreatedAt))
+                        writeQuestionImages(qid, allImgBytes, source = "save")
+                        val ids = selectedTagIds.distinct().toMutableList()
+                        for (tn in selectedTagNames.take(5)) {
+                            val n = tn.trim()
+                            if (n.isBlank()) continue
+                            val existing = dao.getAllTagsOnce().firstOrNull { it.name == n }
+                            val tid = existing?.id ?: dao.insertTag(Tag(name = n))
+                            if (tid !in ids) ids += tid
+                        }
+                        val finalIds = ids.take(5)
+                        for (tid in finalIds) dao.insertQuestionTag(QuestionTag(qid, tid))
+                        dao.insertReview(Review(questionId = qid, intervalStep = 0,
+                            nextReviewAt = now, reviewCount = 0))
+                        binding.latestNotebookEdit?.let { edit ->
+                            val payload = edit.value()
+                            dao.updateAnswerContent(qid, payload.text, payload.answer, payload.conversationJson)
+                            appliedEdit = edit
+                            baseline = payload
+                        }
                         dao.linkExistingSession(qid)
                         Triple(qid, cid, finalIds)
+                    }.also {
+                        if (it != null && stableId !in deletionState.value.questionIds) {
+                            deletedNotebookIds.remove(stableId)
+                            if (reusedQuestion == null) binding.latestNotebookEdit?.takeUnless { it === appliedEdit }
+                                ?.let(::queueNotebookSave)
+                        }
                     }
-                }.also { if (it != null) deletedNotebookIds.remove(stableId) } }
+                }
                 if (binding === sessionRecordBinding) {
                     val reused = reusedQuestion
                     if (reused != null) {
@@ -2626,9 +2655,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     currentQuestionTags = saved?.third.orEmpty()
                     if (saved != null) {
                         currentQuestionCreatedAt = firstCreatedAt
-                        currentNotebookBaseline=com.zsz.studyassistant.data.SavePayload(stableId,firstCreatedAt,q,a,convJson)
+                        currentNotebookBaseline = baseline
                     }
-                    cancelPending = false
                     recordSolveSession(currentSource())
                     if (saved != null) cleanupPersistedDrafts()
                 }
@@ -2640,6 +2668,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .format("data.failed", "msg" to tagWriteError(e))
                 }
             } finally {
+                binding.latestNotebookEdit = null
                 binding.saving = false
             }
         }
@@ -3531,17 +3560,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun captureConversationSave(): com.zsz.studyassistant.data.ConversationPersistence.FrozenSave? {
         if (chatItems.isEmpty()) return null
-        val id = savedQuestionId
+        val binding = sessionRecordBinding
+        val pendingInsert = savedQuestionId == null && binding.saving
+        val id = savedQuestionId ?: binding.id.takeIf { pendingInsert }
         val conversation = conversationSnapshot()
-        val text = questionText
+        val text = if (pendingInsert) pendingQuestionText() else questionText
         val answer = lastAnswer()
-        val created = currentQuestionCreatedAt
+        val created = if (pendingInsert) binding.createdAt else currentQuestionCreatedAt
         val snapshot = id?.takeIf { QuestionIdentity.valid(it) && !isDeleted }?.let {
             SaveSnapshot(it) { com.zsz.studyassistant.data.SavePayload(it, created, text, answer, conversation.value) }
         }
-        // Register both frozen destinations before returning; encoding happens under the existing queue.
+        // The first insert owns the handoff, even if the user has already left this session.
+        if (pendingInsert) binding.latestNotebookEdit = snapshot
         return com.zsz.studyassistant.data.ConversationPersistence.FrozenSave(
-            historySnapshot(currentSource(), conversation), snapshot
+            historySnapshot(currentSource(), conversation), snapshot.takeUnless { pendingInsert }
         )
     }
 

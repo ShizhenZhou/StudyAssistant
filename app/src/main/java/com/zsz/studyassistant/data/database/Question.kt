@@ -809,14 +809,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
             val target = java.io.File(dbFile.path + ".pre-v${SCHEMA_VERSION}-from-v${sourceVersion}-" + System.currentTimeMillis())
             check(!target.exists())
-            dbFile.inputStream().use { input ->
-                java.io.FileOutputStream(target).use { output ->
-                    input.copyTo(output)
-                    output.flush()
-                    output.fd.sync()
+            // Reuse the staging path after process death so interrupted copies cannot accumulate.
+            val staged = java.io.File(dbFile.path + ".pre-migration.tmp")
+            try {
+                dbFile.inputStream().use { input ->
+                    java.io.FileOutputStream(staged).use { output ->
+                        input.copyTo(output)
+                        output.flush()
+                        output.fd.sync()
+                    }
                 }
+                check(staged.length() == dbFile.length()) { "Incomplete pre-migration backup" }
+                java.nio.file.Files.move(staged.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                staged.delete()
             }
-            check(target.length() == dbFile.length()) { "Incomplete pre-migration backup" }
         }
 
     }

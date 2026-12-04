@@ -74,46 +74,53 @@ internal class ReusableImageFiles(
     }
 
     suspend fun prepare(messages: List<DeepSeekMessage>, accountKey: String, path: File? = null,
-                        timeoutMillis: Long = 15_000): Prepared {
+                        timeoutMillis: Long = 5_000, onUpload: suspend () -> Unit = {}): Prepared {
         currentCoroutineContext().ensureActive()
         if (messages.none { (it.content as? JsonArray)?.any { part -> inlineImageUrl(part) != null } == true })
             return Prepared(messages)
 
         // Reusing uploads is optional. A slow reference must not hold up the original question.
-        return withTimeoutOrNull(timeoutMillis) { prepareReferences(messages, accountKey, path) } ?: Prepared(messages)
+        val prepared = withTimeoutOrNull(timeoutMillis) {
+            mutex.withLock { prepareReferences(messages, accountKey, path, onUpload) }
+        }
+        if (prepared != null) return prepared
+        if (!mutex.tryLock()) return Prepared(messages)
+        return try { prepareReferences(messages, accountKey, path, onUpload = null) }
+        finally { mutex.unlock() }
     }
 
-    private suspend fun prepareReferences(messages: List<DeepSeekMessage>, accountKey: String, path: File?): Prepared =
-        mutex.withLock {
-            val scope = aiAccountScope(accountKey)
-            if (scope != account || storage != path) {
-                entries.clear()
-                account = scope
-                storage = path
-                loaded = false
-                dirty = false
-            }
-            restore(scope)
-            val used = mutableMapOf<String, DeepSeekFile>()
-            try {
-                val prepared = messages.map { message ->
-                    val parts = message.content as? JsonArray ?: return@map message
-                    var replaced: MutableList<JsonElement>? = null
-                    parts.forEachIndexed { index, part ->
-                        currentCoroutineContext().ensureActive()
-                        val url = inlineImageUrl(part) ?: return@forEachIndexed
-                        val key = digest(url)
-                        val file = resolve(key, url, accountKey) ?: return@forEachIndexed
-                        used[key] = file
-                        val updated = replaced ?: parts.toMutableList().also { replaced = it }
-                        updated[index] = reference(file.id)
-                    }
-                    replaced?.let { message.copy(content = JsonArray(it)) } ?: message
-                }
-                if (used.isEmpty()) Prepared(messages) else Prepared(prepared, References(scope, path, used))
-            } finally { persistChanges() }
+    private suspend fun prepareReferences(messages: List<DeepSeekMessage>, accountKey: String, path: File?,
+                                          onUpload: (suspend () -> Unit)?): Prepared {
+        val scope = aiAccountScope(accountKey)
+        if (scope != account || storage != path) {
+            entries.clear()
+            account = scope
+            storage = path
+            loaded = false
+            dirty = false
         }
-    private suspend fun resolve(key: String, url: String, accountKey: String): DeepSeekFile? {
+        restore(scope)
+        val used = mutableMapOf<String, DeepSeekFile>()
+        return try {
+            val prepared = messages.map { message ->
+                val parts = message.content as? JsonArray ?: return@map message
+                var replaced: MutableList<JsonElement>? = null
+                parts.forEachIndexed { index, part ->
+                    currentCoroutineContext().ensureActive()
+                    val url = inlineImageUrl(part) ?: return@forEachIndexed
+                    val key = digest(url)
+                    val file = resolve(key, url, accountKey, onUpload) ?: return@forEachIndexed
+                    used[key] = file
+                    val updated = replaced ?: parts.toMutableList().also { replaced = it }
+                    updated[index] = reference(file.id)
+                }
+                replaced?.let { message.copy(content = JsonArray(it)) } ?: message
+            }
+            if (used.isEmpty()) Prepared(messages) else Prepared(prepared, References(scope, path, used))
+        } finally { persistChanges() }
+    }
+    private suspend fun resolve(key: String, url: String, accountKey: String,
+                                onUpload: (suspend () -> Unit)?): DeepSeekFile? {
         val old = entries[key]
         if (old == null) {
             if (entries.size >= 32) {
@@ -125,7 +132,7 @@ internal class ReusableImageFiles(
         }
         val now = clock()
         old.file?.takeIf { (it.expiresAt ?: 0) > now + 300 }?.let { return it }
-        if (old.retryAfter > now) return null
+        if (onUpload == null || old.retryAfter > now) return null
 
         // An interrupted upload may already exist remotely, even across process restarts.
         entries[key] = Entry(retryAfter = now + 300)
@@ -135,6 +142,7 @@ internal class ReusableImageFiles(
             val marker = ";base64,"
             val split = url.indexOf(marker)
             val bytes = Base64.getDecoder().decode(url.substring(split + marker.length))
+            onUpload()
             val file = upload(bytes, url.substring(5, split), accountKey)
             currentCoroutineContext().ensureActive()
             if (validAiFileId(file.id) && (file.expiresAt ?: 0) > now + 300) {

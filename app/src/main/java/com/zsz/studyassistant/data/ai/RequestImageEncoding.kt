@@ -2,6 +2,24 @@ package com.zsz.studyassistant.data
 
 import java.security.MessageDigest
 import java.util.Base64
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+private fun JsonElement.isImagePart(): Boolean = (this as? JsonObject)?.get("type") == JsonPrimitive("image_url")
+
+internal fun DeepSeekMessage.hasInlineImages(): Boolean = (content as? JsonArray)?.any { it.isImagePart() } == true
+
+/** Keep the original question, the latest user turn, and all earlier text and documents. */
+internal fun withoutOlderRequestImages(messages: List<DeepSeekMessage>): List<DeepSeekMessage> {
+    val first = messages.indexOfFirst { it.role == "user" }
+    val last = messages.indexOfLast { it.role == "user" }
+    return messages.mapIndexed { index, message ->
+        if (index == first || index == last || message.role != "user" || !message.hasInlineImages()) message
+        else message.copy(content = JsonArray((message.content as JsonArray).filterNot { it.isImagePart() }))
+    }
+}
 
 /** Bounded, memory-only derived content. Call from the request preparation dispatcher. */
 internal object RequestImageEncoding {

@@ -161,7 +161,7 @@
 - Room 库版本与数据格式版本独立：构建使用 Room 3.0.3 / KSP（Kotlin DAO）及 AndroidSQLiteDriver；库或代码生成器更新不自动提升 DB/Bak 版本。此前 Room 3 升级保留 v10 identity hash，本次因新增标题缓存列升为 DB v11；历史迁移使用 SQLiteConnection，SQL 与永久编号规则不变。备份 SQL 经官方 SupportSQLite 包装接口在 withWriteTransaction 内执行，保留事务回滚和变更通知；主线使用标题缓存触发器，兼容版由 DAO/恢复路径派生；打开包装对象本身不会打开数据库，快照导出须先读取并确认主库版本，再打开独立只读连接。
 - 迁移路径：`v1 → v2 → v3 → v4 → v5 → v6 → v7 → v8 → v9 → v10 → v11`，全部用 `Migration` + `addMigrations(...)`。
 - 保留 v9 → v10 的永久编号原地升级；v10 → v11 仅新增及回填缓存列，不改变已有正文、图像、编号、关联和首次时间。Room 打开旧库时自动迁移，失败整次回滚，不清库重建。
-- 升级前先检查点写入 WAL，再复制为同目录 `study_assistant.db.pre-v<目标版本>-from-v<原版本>-<时间戳>` 并同步落盘；备份失败则停止打开/迁移。此前 `.pre-v9` / `.pre-v10-*` 文件不删除。
+- 升级前先把 WAL 检查点写回数据库。复制到同目录的 `study_assistant.db.pre-migration.tmp`，同步落盘并校验大小，再原子重命名为 `study_assistant.db.pre-v<目标版本>-from-v<原版本>-<时间戳>`。备份失败则停止打开和迁移。重试复用临时路径，此前的正式备份文件继续保留。
 - 界面“一键升级”负责检查/补全，不是 Room 主键迁移的前置条件。升级提示仍按 DB 版本管理。
 - `settings.data_upgrade_confirmed_schema: Int` 单独记录用户成功执行“一键升级”检查并确认的结构版本。当前结构已触发升级提示且尚未确认时，即使启动自动迁移已完成、无需补图，首次检查成功仍显示“升级成功”；之后无变更时显示“无需升级”。失败不更新确认记录，“修复数据”不消费升级确认。此标记不替代每次完整性检查。
 - 数据升级 / 修复页底部展示应用支持的 `DB v{SCHEMA_VERSION} · Bak v{BackupArchive.VERSION}`，下一行使用实际打开数据库的 `user_version` 展示当前结构版本。SQLite 每个数据库只有一个结构版本，不为错题伪造逐条 DB 版本。

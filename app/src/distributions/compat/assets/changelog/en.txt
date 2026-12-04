@@ -1,3 +1,9 @@
+v0.7.6.8_Compat
+· 📚 Repeated confirmation no longer cancels a notebook save. Conversation edits and bookmarks made during the first save are retained.
+· 🗄️ Database migration archives a backup only after the copy is synced and its size verified.
+· 🌐 Chat uses a shared first-response deadline, shows each request stage, and recovers connections after network changes.
+· 💬 Chat distinguishes insufficient balance, rate limits, and service overload. Retry the original question and check long image requests before sending.
+
 v0.7.6.7_Compat
 · 📚 Fixed saving questions opened from search history to the mistake notebook. Saved questions keep their original IDs.
 · 📝 Older records recover the question text from the original conversation when needed.

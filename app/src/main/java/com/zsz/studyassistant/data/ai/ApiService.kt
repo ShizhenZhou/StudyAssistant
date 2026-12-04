@@ -1,7 +1,13 @@
 package com.zsz.studyassistant.data
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.encodeToStream
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import okhttp3.Call
+import okhttp3.Connection
 import okhttp3.EventListener
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,6 +25,9 @@ import retrofit2.http.Tag
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import java.util.concurrent.TimeUnit
+import java.io.IOException
+import java.io.OutputStream
+import kotlin.time.TimeSource
 
 interface DeepSeekService {
     @Multipart
@@ -39,7 +48,35 @@ interface DeepSeekService {
     @POST("chat/completions")
     fun chatStream(@Body request: DeepSeekRequest,
         @Header("Authorization") authorization: String? = null,
-        @Tag requestSent: Runnable? = null): retrofit2.Call<ResponseBody>
+        @Tag attempt: AiStreamAttempt? = null): retrofit2.Call<ResponseBody>
+}
+
+class AiStreamAttempt internal constructor(private val requestSent: () -> Unit) : EventListener() {
+    private val started = TimeSource.Monotonic.markNow()
+    @Volatile internal var headersStarted = false
+        private set
+    @Volatile internal var failed = false
+        private set
+    private var connected = false
+    private var reused = false
+    private var sentAt: Long? = null
+
+    override fun connectStart(call: Call, inetSocketAddress: java.net.InetSocketAddress, proxy: java.net.Proxy) {
+        connected = true
+    }
+    override fun connectionAcquired(call: Call, connection: Connection) { reused = !connected }
+    override fun requestHeadersStart(call: Call) { headersStarted = true }
+    override fun requestBodyEnd(call: Call, byteCount: Long) {
+        sentAt = elapsedMillis()
+        requestSent()
+    }
+    override fun callFailed(call: Call, ioe: IOException) { failed = true }
+
+    internal fun elapsedMillis() = started.elapsedNow().inWholeMilliseconds
+    internal fun logStage(stage: String) {
+        if (com.zsz.studyassistant.BuildConfig.DEBUG) android.util.Log.d("AiTransport",
+            "$stage elapsedMs=${elapsedMillis()} sentMs=${sentAt ?: -1} reusedConnection=$reused")
+    }
 }
 
 object ApiClient {
@@ -57,6 +94,33 @@ object ApiClient {
         OkHttpClient.Builder().addInterceptor(authInterceptor)
             .connectTimeout(30, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
+    }
+    private var lastNetwork: Network? = null
+    private var networkSampled = false
+
+    @Synchronized internal fun refreshStreamConnection(context: Context?, force: Boolean = false) {
+        if (context == null) {
+            if (force) evictIdleConnections()
+            return
+        }
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val network = manager?.activeNetwork
+        if (force || (networkSampled && network != lastNetwork)) evictIdleConnections()
+        lastNetwork = network
+        networkSampled = true
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    internal fun checkStreamRequestSize(request: DeepSeekRequest, limit: Long = 48L * 1024 * 1024) {
+        json.encodeToStream(DeepSeekRequest.serializer(), request, object : OutputStream() {
+            private var bytes = 0L
+            override fun write(value: Int) = add(1)
+            override fun write(buffer: ByteArray, offset: Int, length: Int) = add(length)
+            private fun add(length: Int) {
+                bytes += length
+                if (bytes > limit) throw AiRequestTooLarge()
+            }
+        })
     }
 
     private fun service(client: OkHttpClient): DeepSeekService = Retrofit.Builder()
@@ -93,11 +157,7 @@ object ApiClient {
         // newBuilder shares the connection pool and dispatcher with ordinary requests.
         service(client.newBuilder().retryOnConnectionFailure(false)
             .connectTimeout(10, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
-            .eventListener(object : EventListener() {
-                override fun requestBodyEnd(call: Call, byteCount: Long) {
-                    call.request().tag(Runnable::class.java)?.run()
-                }
-            })
+            .eventListenerFactory { it.request().tag(AiStreamAttempt::class.java) ?: EventListener.NONE }
             .callTimeout(0, TimeUnit.SECONDS).build())
     }
 
