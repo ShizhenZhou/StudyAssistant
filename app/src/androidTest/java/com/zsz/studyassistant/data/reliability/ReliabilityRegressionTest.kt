@@ -222,6 +222,51 @@ class ReliabilityRegressionTest {
         val text=MainViewModel::class.java.getDeclaredField("gradeTextQuestion").apply { isAccessible=true }.get(model)
         assertEquals("Actual text question",text)
     }
+
+    @Test fun savesAnExistingHistoryConversationUnderItsOriginalId() = runBlocking {
+        assertHistorySaves(useLegacyEmptyText = false)
+    }
+
+    @Test fun savesHistoryWhenTheQuestionTextIsOnlyInItsConversation() = runBlocking {
+        assertHistorySaves(useLegacyEmptyText = true)
+    }
+
+    private suspend fun assertHistorySaves(useLegacyEmptyText: Boolean) {
+        val createdAt = System.currentTimeMillis() - 60_000
+        val questionId = id(createdAt)
+        val questionText = "Synthetic history question"
+        val answerText = "Synthetic history answer"
+        val messages = listOf(ChatItem(0, "question", questionText), ChatItem(1, "assistant", answerText))
+        val conversation = kotlinx.serialization.json.Json.encodeToString(messages)
+        val dao = db.questionDao()
+        dao.insertSolveSession(SolveSession(questionId, createdAt, createdAt, "ask",
+            text = if (useLegacyEmptyText) "" else questionText, answer = answerText, conversationJson = conversation))
+        val model = model()
+        withContext(Dispatchers.Main) {
+            assertTrue(model.loadSolveSession(questionId))
+            assertEquals(questionText, model.pendingQuestionText())
+            model.saveToNotebook(null, null)
+        }
+        awaitCondition {
+            withContext(Dispatchers.Main) { model.savedToNotebook || model.error != null }
+        }
+        assertNull(model.error)
+        val saved = checkNotNull(dao.heavyOnce(questionId))
+        assertEquals(questionText, saved.text)
+        assertEquals(answerText, saved.answer)
+        assertEquals(createdAt, saved.createdAt)
+        val savedMessages = kotlinx.serialization.json.Json.decodeFromString<List<ChatItem>>(checkNotNull(saved.conversationJson))
+        assertEquals(messages.map { it.role to it.content }, savedMessages.map { it.role to it.content })
+        assertNotNull(dao.reviewFor(questionId))
+        val history = dao.allSolveSessionsOnce().single()
+        assertEquals(questionId, history.savedQuestionId)
+        assertEquals(createdAt, history.createdAt)
+        withContext(Dispatchers.Main) {
+            assertTrue(model.loadSolveSession(questionId))
+            assertEquals(questionId, model.savedQuestionId)
+        }
+    }
+
     @Test fun gradeRecoveryMustNotOverwriteANewerNotebookAnswer()=runBlocking {
         val id=id(System.currentTimeMillis());val value=completedGrade(id)
         db.questionDao().insert(Question(id,"newer question","newer answer",value.createdAt,conversationJson="[]"))

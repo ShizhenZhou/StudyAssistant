@@ -16,7 +16,7 @@ Developed by zsz with assistance from DeepSeek and GPT.
 ## Download the APK
 
 - **Android 16+** · [Download the latest stable release](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [Download the compatible release (v0.7.6.6_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.6_Compat)
+- **Android 9–15** · [Download the compatible release (v0.7.6.7_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.7_Compat)
 - [Compatibility notes and history](../compatible/README.en.md)
 
 This entry is shared by both distributions. The technical details and history below describe mainline; see the compatibility notes above for its platform range and separate history.
@@ -62,6 +62,13 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## Version history
 
+
+### v0.7.6.7
+
+- 📚 Fixed saving questions opened from search history to the mistake notebook. Saved questions keep their original IDs.
+- 📝 Older records recover the question text from the original conversation when needed.
+- ⬆️ This is a mandatory update.
+- 📌 `versionCode` **155**.
 
 ### v0.7.6.6
 

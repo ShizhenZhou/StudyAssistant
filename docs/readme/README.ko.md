@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.6.6_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.6_Compat)
+- **Android 9–15** · [호환 버전 v0.7.6.7_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.7_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,13 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.6.7
+
+- 📚 문제 검색 기록에서 연 문제를 오답 노트에 저장할 수 없던 문제를 수정했습니다. 원래 문제 번호가 유지됩니다.
+- 📝 이전 기록에 문제 본문이 따로 저장되어 있지 않으면 원래 대화에서 불러옵니다.
+- ⬆️ 이 버전은 필수 업데이트입니다.
+- 📌 `versionCode` **155**.
 
 ### v0.7.6.6
 

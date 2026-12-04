@@ -16,7 +16,7 @@
 ## 下载 APK
 
 - **Android 16+** · [下载最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下载兼容版 v0.7.6.6_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.6_Compat)
+- **Android 9–15** · [下载兼容版 v0.7.6.7_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.7_Compat)
 - [兼容版说明与更新记录](docs/compatible/README.md)
 
 本文是两发行线共用入口；下方技术参数及历史记录以主线为准。兼容版的系统范围和独立更新汇总见上方说明。
@@ -62,6 +62,13 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM ·
 
 ## 版本记录
 
+
+### v0.7.6.7
+
+- 📚 修复从搜题记录打开题目后无法保存到错题本的问题，保存沿用原题号。
+- 📝 旧记录缺少单独保存的题干时，从原对话读取题干。
+- ⬆️ 本版本为强制更新。
+- 📌 `versionCode` **155**.
 
 ### v0.7.6.6
 

@@ -1128,7 +1128,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun applyPreparedConversation(value: PreparedConversation, keepReview: Boolean = false): Boolean {
         if (!resetSession()) return false
-        sessionRecordBinding = SolveSessionBinding(value.id, value.recordCreatedAt, value.source, value.historyAllowed)
+        sessionRecordBinding = SolveSessionBinding(
+            id = value.id,
+            createdAt = value.recordCreatedAt,
+            source = value.source,
+            historyAllowed = value.historyAllowed
+        )
         bindInputDraft(value.id)
         exitRedo()
         reviewMode = keepReview
@@ -1183,7 +1188,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 historyImages = s.imagesJson)
             if (!current()) return false
             if (id in deletionState.value.historyIds) return false
-            val prepared = PreparedConversation(s.id, s.createdAt, s.source, true, s.text,
+            val text = s.text.ifBlank {
+                loaded.messages.firstOrNull { it.role == "question" && it.content.isNotBlank() }?.content.orEmpty()
+            }
+            val prepared = PreparedConversation(s.id, s.createdAt, s.source, true, text,
                 loaded.messages, loaded.imageKeys, loaded.direct, s.imageBytes,
                 photo = s.source == "camera", ask = s.source == "ask", grade = loaded.grading,
                 questionFromPhoto = s.source == "camera" && loaded.imageKeys.isNotEmpty())
