@@ -48,6 +48,17 @@ class CaptureFlowStoreIntegrationTest {
     }
     private fun metadata() = File(root, "state.json")
 
+    @Test fun fractionalAnglesRoundTripAndLegacyTurnsStillRestore() {
+        val initial = state().copy(rotationDegrees = listOf(32.5f, 291.25f))
+        assertTrue(store.write(initial, store.reserve()))
+        assertEquals(initial.rotationDegrees, store.read()?.rotationDegrees)
+        val legacy = JSONObject(metadata().readText())
+        legacy.remove("rotationDegrees")
+        legacy.put("rotations", org.json.JSONArray(listOf(1, 3)))
+        metadata().writeText(legacy.toString())
+        assertEquals(listOf(90f, 270f), store.read()?.rotationDegrees)
+    }
+
     @Test fun reopenRestoresFirstResultIdentityAndSourcesAfterCacheRemoval() {
         val initial = state()
         assertTrue(store.write(initial, store.reserve()))

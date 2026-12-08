@@ -1,6 +1,10 @@
 package com.zsz.studyassistant.ui
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * 框选页的**纯数学**（从 `CropScreen.kt` 抽出来单独放一个文件）。
@@ -9,9 +13,20 @@ import androidx.compose.ui.geometry.Rect
  */
 internal const val MIN_SIZE = 60f  // 选框最小尺寸(px)
 
-/** A clockwise quarter turn in normalized image coordinates; no rounding to display pixels. */
-internal fun rotateCropClockwise(rect: Rect): Rect =
-    Rect(1f - rect.bottom, rect.left, 1f - rect.top, rect.right)
+/** Rebound the four corners around the image center, in coordinates of the newly rotated raster. */
+internal fun rotateCropRegion(rect: Rect, before: IntSize, after: IntSize, degrees: Float, scaleRatio: Float): Rect {
+    val radians = Math.toRadians(degrees.toDouble())
+    val c = cos(radians)
+    val s = sin(radians)
+    val corners = listOf(rect.topLeft, rect.topRight, rect.bottomLeft, rect.bottomRight).map { corner ->
+        val x = (corner.x - .5) * before.width
+        val y = (corner.y - .5) * before.height
+        Offset(((x * c - y * s) * scaleRatio / after.width + .5).toFloat(),
+            ((x * s + y * c) * scaleRatio / after.height + .5).toFloat())
+    }
+    return Rect(corners.minOf { it.x }.coerceIn(0f, 1f), corners.minOf { it.y }.coerceIn(0f, 1f),
+        corners.maxOf { it.x }.coerceIn(0f, 1f), corners.maxOf { it.y }.coerceIn(0f, 1f))
+}
 
 /**
  * 安全钳制：把 v 夹到 `[a, b]`；**区间非法（a > b）时返回原值 v**（保持不动、不跳），

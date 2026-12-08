@@ -12,6 +12,8 @@ import androidx.compose.ui.layout.positionInRoot
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -1093,8 +1095,9 @@ fun SolveScreen(
                 }
                 if (vm.busy) {
                     Text(
-                        s[vm.toolProgress?.takeIf { it.isNotBlank() } ?: "solve.generating"],
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        s[vm.toolProgress ?: "solve.waitingResponse"],
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

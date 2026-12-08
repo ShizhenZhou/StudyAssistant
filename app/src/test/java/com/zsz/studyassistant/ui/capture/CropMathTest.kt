@@ -1,6 +1,8 @@
 package com.zsz.studyassistant.ui
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
+import com.zsz.studyassistant.data.rotatedImageExtent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,11 +21,27 @@ class CropMathTest {
     @Test
     fun clockwiseRotationPreservesSelectedRegionAndFourTurnsRestoreIt() {
         val original = Rect(.125f, .25f, .5f, .875f)
-        assertEquals(Rect(.125f, .125f, .75f, .5f), rotateCropClockwise(original))
+        val size = IntSize(640, 480)
+        val swapped = IntSize(size.height, size.width)
+        assertEquals(Rect(.125f, .125f, .75f, .5f), rotateCropRegion(original, size, swapped, 90f, 1f))
         var rotated = original
-        repeat(4) { rotated = rotateCropClockwise(rotated) }
+        repeat(4) { turn ->
+            rotated = if (turn % 2 == 0) rotateCropRegion(rotated, size, swapped, 90f, 1f)
+                else rotateCropRegion(rotated, swapped, size, 90f, 1f)
+        }
         assertEquals(original, rotated)
-        assertEquals(Rect(0f, 0f, 1f, 1f), rotateCropClockwise(Rect(0f, 0f, 1f, 1f)))
+    }
+
+    @Test fun selectedRectangleFollowsAFreeRotationAndDecodeScale() {
+        val size = IntSize(600, 800)
+        val (width, height) = rotatedImageExtent(size.width, size.height, 30f)
+        assertEquals(919.615, width, .001)
+        assertEquals(992.820, height, .001)
+        val rotated = rotateCropRegion(Rect(.25f, .25f, .75f, .75f), size, IntSize(460, 497), 30f, .5f)
+        assertEquals(.5f, rotated.center.x, .0001f)
+        assertEquals(.5f, rotated.center.y, .0001f)
+        assertEquals(width / 4 / 460, rotated.width.toDouble(), .0001)
+        assertEquals(height / 4 / 497, rotated.height.toDouble(), .0001)
     }
 
     @Test

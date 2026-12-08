@@ -29,8 +29,8 @@ object ImageAutoCrop {
     }
 
     /** 按文本块切分，返回按面积从大到小排序的归一化矩形 */
-    fun detectBlocks(path: String, maxDim: Int = 600): List<NormRect> {
-        val bmp = runCatching { CaptureImage.decode(path, maxDim) }.getOrNull() ?: return emptyList()
+    fun detectBlocks(path: String, maxDim: Int = 600, rotationDegrees: Float = 0f): List<NormRect> {
+        val bmp = runCatching { CaptureImage.decode(path, maxDim, rotationDegrees) }.getOrNull() ?: return emptyList()
 
         val w = bmp.width
         val h = bmp.height
@@ -150,7 +150,8 @@ object ImageAutoCrop {
      *  - 越靠近页面中部权重越高（题目通常在中间）
      *  - 贴上下边缘的块显著降权（状态栏、底部导航、提交按钮、页脚页码）
      */
-    fun detectQuestionRect(path: String): NormRect? = selectQuestionBlock(detectBlocks(path))
+    fun detectQuestionRect(path: String, rotationDegrees: Float = 0f): NormRect? =
+        selectQuestionBlock(detectBlocks(path, rotationDegrees = rotationDegrees))
 
     internal fun selectQuestionBlock(blocks: List<NormRect>): NormRect? {
         if (blocks.isEmpty()) return null

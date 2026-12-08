@@ -34,3 +34,21 @@ fun toolProgressKey(event: JsonObject): String? {
         else -> "ai.web.searching"
     }
 }
+
+internal class WebToolProgress {
+    private val active = linkedMapOf<Pair<Int, Int>, String>()
+    val running: Boolean get() = active.isNotEmpty()
+
+    fun update(event: JsonObject): String? {
+        val type = (event["type"] as? JsonPrimitive)?.contentOrNull
+        val call = event["call"] as? JsonObject ?: return null
+        val step = (event["step"] as? JsonPrimitive)?.intOrNull ?: 0
+        val index = (call["index"] as? JsonPrimitive)?.intOrNull ?: 0
+        val key = step to index
+        return when (type) {
+            "call_started" -> toolProgressKey(event)?.also { active[key] = it }
+            "call_completed" -> if (active.remove(key) != null) active.values.lastOrNull() ?: "ai.web.processing" else null
+            else -> null
+        }
+    }
+}

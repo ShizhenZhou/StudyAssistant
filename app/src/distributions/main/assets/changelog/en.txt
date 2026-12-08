@@ -1,3 +1,7 @@
+v0.7.7
+· 💬 The chat footer shows when requests are sent, waiting, reasoning, searching the web, reading pages, or generating the answer.
+· 🔄 Rotate photos and attachments to any angle in the crop screen. Use the slider, enter a decimal angle, or use the ±90° shortcuts.
+
 v0.7.6.8
 · 📚 Repeated confirmation no longer cancels a notebook save. Conversation edits and bookmarks made during the first save are retained.
 · 🗄️ Database migration archives a backup only after the copy is synced and its size verified.

@@ -16,7 +16,7 @@ zsz が DeepSeek と GPT の支援で開発。
 ## APK のダウンロード
 
 - **Android 16+** · [最新の正式版をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [互換版 v0.7.6.8_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.8_Compat)
+- **Android 9–15** · [互換版 v0.7.7_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7_Compat)
 - [互換版の説明と更新履歴](../compatible/README.ja.md)
 
 この入口は両配布版で共通です。以下の技術情報と履歴はメイン版のものです。互換版の対応範囲と個別の更新履歴は上記の説明をご覧ください。
@@ -62,6 +62,12 @@ AGP **9.5.2**、Gradle wrapper **9.9.2**、JDK **25** · KSP **2.3.14**、compil
 
 ## バージョン履歴
 
+
+### v0.7.7
+
+- 💬 問答の下部に送信、応答待ち、思考、ウェブ検索、ページ閲覧、回答生成などの状態を表示します。
+- 🔄 撮影画像と添付画像のトリミング画面で任意の角度に回転できます。スライダー、小数入力、±90° のショートカットに対応します。
+- 📌 `versionCode` **157**.
 
 ### v0.7.6.8
 

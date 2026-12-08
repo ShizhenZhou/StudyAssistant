@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.6.8_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.8_Compat)
+- **Android 9–15** · [호환 버전 v0.7.7_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,12 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.7
+
+- 💬 문답 하단에 전송, 응답 대기, 생각, 웹 검색, 페이지 읽기, 답변 생성 등 진행 상태를 표시합니다.
+- 🔄 촬영 사진과 첨부 이미지의 자르기 화면에서 원하는 각도로 회전할 수 있습니다. 슬라이더, 소수 각도 입력, ±90° 단축 버튼을 지원합니다.
+- 📌 `versionCode` **157**.
 
 ### v0.7.6.8
 

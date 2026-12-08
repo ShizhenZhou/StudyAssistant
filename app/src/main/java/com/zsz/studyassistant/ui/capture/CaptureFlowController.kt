@@ -4,9 +4,12 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntSize
+import com.zsz.studyassistant.data.CaptureImage
 import com.zsz.studyassistant.data.QuestionId
 import com.zsz.studyassistant.data.QuestionIdentity
 import com.zsz.studyassistant.data.StudyAssistant
+import com.zsz.studyassistant.data.normalizeRotation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
 
@@ -21,27 +24,30 @@ internal class CaptureFlowController(
     private val onComplete: suspend (List<ByteArray>, Boolean, List<String?>) -> Boolean
 ) {
     private val ownedInputs = mutableSetOf<String>()
-    private val rotations = mutableMapOf<String, Int>()
-    internal data class Preview(val path: String, val turns: Int, val bitmap: android.graphics.Bitmap)
+    private val rotations = mutableMapOf<String, Float>()
+    internal data class Preview(val path: String, val angle: Float, val image: CaptureImage.Oriented) {
+        val bitmap get() = image.bitmap
+        val size get() = IntSize(bitmap.width, bitmap.height)
+    }
     var preview by mutableStateOf<Preview?>(null)
         private set
-    fun cropRotation(path: String): Int = rotations[path] ?: 0
+    fun cropRotation(path: String): Float = rotations[path] ?: 0f
 
     suspend fun loadPreview(path: String) {
-        val turns = cropRotation(path)
-        if (preview?.let { it.path == path && it.turns == turns } == true) return
+        val angle = cropRotation(path)
+        if (preview?.let { it.path == path && it.angle == angle } == true) return
         val revision = captureFlowRevision
-        var decoded: android.graphics.Bitmap? = null
+        var decoded: CaptureImage.Oriented? = null
         var accepted = false
         try {
             withContext(Dispatchers.IO) {
-                decoded = com.zsz.studyassistant.data.CaptureImage.decode(path, quarterTurns = turns)
+                decoded = CaptureImage.decodeOriented(path, rotationDegrees = angle)
             }
-            if (currentCropPath != path || revision != captureFlowRevision) return
-            preview = Preview(path, turns, checkNotNull(decoded))
+            if (currentCropPath != path || revision != captureFlowRevision || cropRotation(path) != angle) return
+            preview = Preview(path, angle, checkNotNull(decoded))
             accepted = true
         } finally {
-            if (!accepted) decoded?.recycle()
+            if (!accepted) decoded?.bitmap?.recycle()
         }
     }
     var rotating by mutableStateOf(false)
@@ -92,8 +98,8 @@ internal class CaptureFlowController(
         if (restored != null) {
             cropPaths = restored.paths
             rotations.clear()
-            rotations.putAll(restored.paths.zip(restored.rotations))
-            rotations.filterValues { it != 0 }.keys.forEach { cropSelection(it).touch() }
+            rotations.putAll(restored.paths.zip(restored.rotationDegrees))
+            rotations.filterValues { it != 0f }.keys.forEach { cropSelection(it).touch() }
             cropIndex = restored.index
             cropGrade = restored.grade
             cropExpect = restored.expect
@@ -156,26 +162,21 @@ internal class CaptureFlowController(
         val target = if (manual && region.touched) region.fraction?.let {
             com.zsz.studyassistant.data.ImageAutoCrop.NormRect(it.left, it.top, it.width, it.height)
         } else null
-        val turns = cropRotation(path)
+        val angle = cropRotation(path)
         val answerSheet = cropGrade && cropIndex == 1
         val edit = if (manual) region.touch() else null
         region.autoJob = scope.launch {
             if (!manual) launch {
                 val box = withContext(Dispatchers.Default) {
-                    runCatching { com.zsz.studyassistant.data.ImageAutoCrop.detectQuestionRect(path) }.getOrNull()
+                    runCatching { com.zsz.studyassistant.data.ImageAutoCrop.detectQuestionRect(path, angle) }.getOrNull()
                 }
-                val oriented = box?.let {
-                    var rect = androidx.compose.ui.geometry.Rect(it.x, it.y, it.x + it.w, it.y + it.h)
-                    repeat(turns) { rect = rotateCropClockwise(rect) }
-                    com.zsz.studyassistant.data.ImageAutoCrop.NormRect(rect.left, rect.top, rect.width, rect.height)
-                }
-                region.suggest(oriented, ai = false, bounds)
+                region.suggest(box, ai = false, bounds)
             }
             if (useAi) {
                 region.status = "crop.aiBusy"
                 val result = try {
                     withContext(Dispatchers.IO) {
-                        StudyAssistant.detectCrop(path, timeout, manual, target, answerSheet, quarterTurns = turns) {
+                        StudyAssistant.detectCrop(path, timeout, manual, target, answerSheet, rotationDegrees = angle) {
                             com.zsz.studyassistant.data.UsageStats.add(app, it)
                         }
                     }
@@ -316,31 +317,36 @@ internal class CaptureFlowController(
         return true
     }
 
-    /** Swap the in-memory preview first; checkpoint orientation with the unchanged source, never a PNG. */
-    suspend fun rotateCurrent(path: String, bitmap: android.graphics.Bitmap): Boolean {
-        if (rotating || currentCropPath != path || preview?.bitmap !== bitmap) return false
+    /** Decode from the source so frequent corrections do not compound filtering or add extra borders. */
+    suspend fun rotateCurrent(path: String, bitmap: android.graphics.Bitmap, degrees: Float): Boolean {
+        val previous = preview?.takeIf { it.path == path && it.bitmap === bitmap } ?: return false
+        if (rotating || currentCropPath != path) return false
+        val angle = normalizeRotation(degrees)
+        if (angle == previous.angle) return true
         val revision = captureFlowRevision
         val region = cropSelection(path)
         val edit = region.touch()
         val fraction = region.fraction
-        val turns = (cropRotation(path) + 1) % 4
-        var output: android.graphics.Bitmap? = null
+        var output: CaptureImage.Oriented? = null
         var accepted = false
         rotating = true
         try {
-            withContext(Dispatchers.Default) {
-                output = com.zsz.studyassistant.data.CaptureImage.rotate(bitmap, 1)
+            withContext(Dispatchers.IO) {
+                output = CaptureImage.decodeOriented(path, rotationDegrees = angle)
             }
             if (revision != captureFlowRevision || currentCropPath != path || !region.isLatestEdit(edit)) return false
-            rotations[path] = turns
-            region.fraction = fraction?.let(::rotateCropClockwise)
-            preview = Preview(path, turns, checkNotNull(output))
+            val updated = Preview(path, angle, checkNotNull(output))
+            rotations[path] = angle
+            region.fraction = fraction?.let {
+                rotateCropRegion(it, previous.size, updated.size, angle - previous.angle, updated.image.scale / previous.image.scale)
+            }
+            preview = updated
             accepted = true
             checkpointCaptureFlow(debounceMs = 250)
             return true
         } finally {
             rotating = false
-            if (!accepted && output !== bitmap) output?.recycle()
+            if (!accepted) output?.bitmap?.recycle()
         }
     }
 

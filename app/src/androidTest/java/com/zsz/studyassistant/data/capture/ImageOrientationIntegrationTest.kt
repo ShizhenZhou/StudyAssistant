@@ -14,6 +14,29 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ImageOrientationIntegrationTest {
+    @Test fun fractionalRotationKeepsPreviewAndWholeImageAligned() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("fractional-rotation", ".png", context.cacheDir)
+        val source = Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888)
+        try {
+            source.eraseColor(Color.RED)
+            file.outputStream().use { check(source.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val original = file.readBytes()
+            val preview = CaptureImage.decode(file.absolutePath, rotationDegrees = -32.5f)
+            val jpeg = CaptureImage.wholeJpeg(file.absolutePath, -32.5f)
+            val submitted = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+            try {
+                assertTrue(preview.width > source.width && preview.height > source.height)
+                assertEquals(preview.width, submitted.width)
+                assertEquals(preview.height, submitted.height)
+                assertEquals(Color.WHITE, preview.getPixel(0, 0))
+                assertEquals(Color.RED, preview.getPixel(preview.width / 2, preview.height / 2))
+                assertTrue(Color.green(submitted.getPixel(submitted.width / 2, submitted.height / 2)) < 10)
+                assertArrayEquals(original, file.readBytes())
+            } finally { preview.recycle(); submitted.recycle() }
+        } finally { source.recycle(); file.delete() }
+    }
+
     @Test fun rotatedAndMirroredDecodesMatchTheUnscaledPlatformOrientation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName == "com.zsz.studyassistant.integration")

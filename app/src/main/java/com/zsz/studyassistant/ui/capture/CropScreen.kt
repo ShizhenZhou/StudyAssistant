@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -114,7 +115,7 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
     }
     val preview = flow.preview?.takeIf { it.path == path }
     val bitmap = preview?.bitmap
-    val turns = preview?.turns ?: 0
+    val angle = preview?.angle ?: 0f
 
     if (bitmap == null) {
         Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -128,7 +129,7 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
     }
 
     val region = remember(path) { flow.cropSelection(requireNotNull(path)) }
-    val selection = remember(region, turns) { DisplayedCrop(region) }
+    val selection = remember(region, angle) { DisplayedCrop(region) }
     var mode by remember { mutableStateOf("NONE") }
     /** 把当前选框夹回图片显示范围（换图、自动框写回、缩放结束后各调一次） */
     fun normalizeSel() { selection.rect = selection.rect?.let { normalizeSelRect(it, selection.bounds) } }
@@ -149,8 +150,19 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
     val scope = rememberCoroutineScope()
     var submitting by remember { mutableStateOf(false) }
     var imageFailed by remember(path) { mutableStateOf(false) }
-    var ocrSnapshot by remember(flow, path, turns) { mutableStateOf<OcrCropSnapshot?>(null) }
+    var ocrSnapshot by remember(flow, path, angle) { mutableStateOf<OcrCropSnapshot?>(null) }
     val cropLocked = submitting || ocrSnapshot != null
+    var rotationOpen by rememberSaveable(path) { mutableStateOf(false) }
+    if (rotationOpen && path != null) {
+        CropRotationDialog(path, angle, onDismiss = { rotationOpen = false }) { degrees ->
+            rotationOpen = false
+            scope.launch {
+                try { flow.rotateCurrent(path, bitmap, degrees) }
+                catch (error: kotlinx.coroutines.CancellationException) { throw error }
+                catch (_: Exception) { feedback.show(s["crop.rotateFailed"], isError = true) }
+            }
+        }
+    }
 
     // Use the same pixel rectangle for normal confirmation and OCR; capture it before leaving Main.
     fun selectedPixels(): android.graphics.Rect? {
@@ -226,11 +238,11 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
     }
 
     // 缩放 / 平移（双指捏合调整图片大小；1x~4x）
-    var zoom by remember(path, turns) { mutableFloatStateOf(1f) }
-    var panX by remember(path, turns) { mutableFloatStateOf(0f) }
+    var zoom by remember(path, angle) { mutableFloatStateOf(1f) }
+    var panX by remember(path, angle) { mutableFloatStateOf(0f) }
     // zoom=1 时的图片显示矩形（按钮里复位缩放用）
-    var dispBase by remember(path, turns) { mutableStateOf(Rect.Zero) }
-    var panY by remember(path, turns) { mutableFloatStateOf(0f) }
+    var dispBase by remember(path, angle) { mutableStateOf(Rect.Zero) }
+    var panY by remember(path, angle) { mutableFloatStateOf(0f) }
 
     // ★ 用 Column 布局：图片显示区 = weight(1f)，下缘正好挨着按钮上缘（不会再被按钮盖住）
     Column(Modifier.fillMaxSize()) {
@@ -257,7 +269,7 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
 
                 // ★ 键必须同时包含 disp 与 path：首次组合时 path 可能还没就绪，
                 //   若只以 disp 为键，检测就永远不会触发（预框选静默失效）
-                LaunchedEffect(disp, path, turns) {
+                LaunchedEffect(disp, path, angle) {
                     if (disp == Rect.Zero) return@LaunchedEffect
                     selection.bounds = disp
                     if (selection.rect == null) {
@@ -315,7 +327,7 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
                         .fillMaxSize()
                         // ★ 键用 path：换图时手势层与保留的选区一起切换，
                         //   避免旧闭包继续写已废弃的 state（否则新图上的框拖不动）。
-                        .pointerInput(path, turns, flow.rotating, cropLocked) {
+                        .pointerInput(path, angle, flow.rotating, cropLocked) {
                             if (flow.rotating || cropLocked) return@pointerInput
                             awaitEachGesture {
                                 // ★ 2026-10-13：**手指一按下就置 region.touched**。
@@ -396,7 +408,7 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
                         // ★ 键用 path（原来是 selection.bounds）：selection.bounds 在缩放时每帧都变 → 键变 → 手柄拖到一半
                         //   手势会被取消重建（"卡住不跟手"）。改用 path 后手势层只在换图时重建，
                         //   拖动逻辑本来就是每帧现读 `selection.bounds`/`selection.rect`，不依赖这个键。
-                        .pointerInput(path, turns, flow.rotating, cropLocked) {
+                        .pointerInput(path, angle, flow.rotating, cropLocked) {
                             if (flow.rotating || cropLocked) return@pointerInput
                             detectDragGestures(
                         onDragStart = { pos ->
@@ -548,15 +560,9 @@ fun CropScreen(nav: NavHostController, vm: MainViewModel, attachment: Boolean = 
                 ) { AppIconLabel(if (aiBusy) s["crop.aiBusy"] else s["crop.aiAutoCrop"], iconSize = 16.dp, iconSpacing = 4.dp, maxLines = 1, softWrap = false) }
                 TextButton(
                     enabled = !cropLocked && !flow.rotating,
-                    onClick = {
-                        scope.launch {
-                            try { flow.rotateCurrent(requireNotNull(path), bitmap) }
-                            catch (error: kotlinx.coroutines.CancellationException) { throw error }
-                            catch (_: Exception) { feedback.show(s["crop.rotateFailed"], isError = true) }
-                        }
-                    },
+                    onClick = { rotationOpen = true },
                     modifier = Modifier.semantics { contentDescription = s["crop.rotate"] }
-                ) { Text("↻ 90°", maxLines = 1, softWrap = false) }
+                ) { AppIconLabel("↻ " + s["crop.rotate"], iconSize = 16.dp, iconSpacing = 4.dp, maxLines = 1, softWrap = false) }
                 TextButton(enabled = !cropLocked && !flow.rotating, onClick = {
                     if (submitting || ocrSnapshot != null || flow.rotating || flow.currentCropPath != path ||
                         flow.preview?.bitmap !== bitmap) return@TextButton

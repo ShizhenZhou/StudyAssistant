@@ -16,7 +16,7 @@
 ## 下载 APK
 
 - **Android 16+** · [下载最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下载兼容版 v0.7.6.8_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.6.8_Compat)
+- **Android 9–15** · [下载兼容版 v0.7.7_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7_Compat)
 - [兼容版说明与更新记录](docs/compatible/README.md)
 
 本文是两发行线共用入口；下方技术参数及历史记录以主线为准。兼容版的系统范围和独立更新汇总见上方说明。
@@ -62,6 +62,12 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM ·
 
 ## 版本记录
 
+
+### v0.7.7
+
+- 💬 问答底栏显示发送、等待、思考、联网搜索、网页阅读和答案生成等阶段。
+- 🔄 拍照及附图的框选页支持任意角度旋转，可拖动滑块或输入小数角度，保留 ±90° 快捷操作。
+- 📌 `versionCode` **157**.
 
 ### v0.7.6.8
 

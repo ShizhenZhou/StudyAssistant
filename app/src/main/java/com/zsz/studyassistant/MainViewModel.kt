@@ -1737,13 +1737,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 override fun body(text: String, thinking: String?, checkpoint: Boolean) {
                     thinking?.let { thinkingText = it }
                     streamingText = text
-                    toolProgress = null
                     activeDraft = activeDraft?.copy(raw = text, thinking = thinkingText)
                     if (checkpoint) checkpointDraft(refresh = false)
                 }
                 override fun reasoning(text: String, checkpoint: Boolean) {
                     thinkingText = text
-                    if (toolProgress == "solve.waitingResponse") toolProgress = "solve.thinking"
                     activeDraft = activeDraft?.copy(thinking = text)
                     if (checkpoint) checkpointDraft(refresh = false)
                 }
@@ -1751,6 +1749,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 override suspend fun completed(body: String, thinking: String?) {
                     thinkingText = thinking ?: thinkingText
                     thinkingDone = true
+                    toolProgress = "solve.savingAnswer"
                     completedAiContext = com.zsz.studyassistant.data.completedWebContext(owner.responseContext, webHistory, webAnnotations)
                     // Bind reasoning to the new reply through onDone, never the previous assistant message.
                     onDone(body)

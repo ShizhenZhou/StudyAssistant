@@ -12,6 +12,18 @@ import kotlinx.serialization.json.Json
 import okio.buffer
 
 class StreamCompletionTest {
+    @Test fun overlappingWebCallsKeepTheActiveStatusUntilTheLastCallFinishes() {
+        val progress = WebToolProgress()
+        fun event(type: String, index: Int, action: String = "search") = Json.parseToJsonElement(
+            """{"type":"$type","step":4,"call":{"index":$index,"action":{"type":"$action"}}}"""
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals("ai.web.searching", progress.update(event("call_started", 0)))
+        assertEquals("ai.web.reading", progress.update(event("call_started", 1, "read_link")))
+        assertEquals("ai.web.reading", progress.update(event("call_completed", 0)))
+        assertTrue(progress.running)
+        assertEquals("ai.web.processing", progress.update(event("call_completed", 1)))
+        assertFalse(progress.running)
+    }
     @Test fun rejectsOversizeChatJsonUsingItsEncodedByteCount() {
         val message = DeepSeekMessage("user", kotlinx.serialization.json.JsonPrimitive("图\n".repeat(64)))
         val request = DeepSeekRequest("deepseek-flash", listOf(message), stream = true)

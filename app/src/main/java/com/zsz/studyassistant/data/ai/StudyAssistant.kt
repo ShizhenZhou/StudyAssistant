@@ -331,10 +331,16 @@ object StudyAssistant {
         val budget = AiRequestPolicy.budget(task, thinkingEnabled, webEnabled)
         owner.usedWeb = webEnabled
         val firstResponse = TimeSource.Monotonic.markNow()
+        var lastProgress: String? = null
+        suspend fun progress(key: String) {
+            if (key == lastProgress) return
+            lastProgress = key
+            onToolProgress?.invoke(key)
+        }
         fun firstResponseRemaining(): Long = (55_000 - firstResponse.elapsedNow().inWholeMilliseconds)
             .takeIf { it > 0 } ?: throw SocketTimeoutException("Stream first response timeout")
         val prepared = AiImageUploads.cache.prepare(original, accountKey, documentStore?.imageReferences,
-            onUpload = { onToolProgress?.invoke("solve.uploadingImages") })
+            onUpload = { progress("solve.uploadingImages") })
         fun request(input: List<DeepSeekMessage>) = DeepSeekRequest(
             model = model, messages = if (webEnabled) input else input.map { it.copy(reasoningContent = null, serverToolCalls = null) }, maxTokens = budget.tokens,
             stream = true, streamOptions = StreamOptions(includeUsage = true),
@@ -352,7 +358,7 @@ object StudyAssistant {
             var pendingBody: ResponseBody? = null
             return try {
                 val body = withTimeoutOrNull(firstResponseRemaining()) {
-                    awaitStreamHeaders(sent, onRequestSent = { onToolProgress?.invoke("solve.waitingResponse") }) {
+                    awaitStreamHeaders(sent, onRequestSent = { progress("solve.waitingResponse") }) {
                         awaitStreamBody(call, owner).also { pendingBody = it }
                     }
                 } ?: throw SocketTimeoutException("Stream first response timeout")
@@ -374,7 +380,7 @@ object StudyAssistant {
         suspend fun open(input: List<DeepSeekMessage>): Triple<retrofit2.Call<ResponseBody>, ResponseBody, AiStreamAttempt> {
             val payload = request(input)
             ApiClient.checkStreamRequestSize(payload)
-            onToolProgress?.invoke(if (input.any { it.hasInlineImages() }) "solve.uploadingImages" else "solve.waitingResponse")
+            progress(if (input.any { it.hasInlineImages() }) "solve.uploadingImages" else "solve.sendingRequest")
             return openOnce(payload, forceConnection = false)
         }
         val (call, body, attempt) = try {
@@ -403,10 +409,11 @@ object StudyAssistant {
         var annotations: kotlinx.serialization.json.JsonArray? = null
         var terminalMetadata = false
         var sawToolCall = false
+        val webProgress = WebToolProgress()
         try {
             body.use { b ->
                 val src = b.source()
-                onToolProgress?.invoke("solve.waitingResponse")
+                progress("solve.waitingResponse")
                 readStreamChunks(src, completion, call::cancel,
                     firstProgressMillis = minOf(45_000, firstResponseRemaining()),
                     onFirstProgress = { attempt.logStage("first-progress") }) { chunk ->
@@ -415,7 +422,7 @@ object StudyAssistant {
                     choice?.serverToolEvent?.let { event ->
                         if ((event["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "call_started") sawToolCall = true
                         if ((event["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "step_reasoning_done") finalThinking.setLength(0)
-                        toolProgressKey(event)?.let { onToolProgress?.invoke(it) }
+                        webProgress.update(event)?.let { progress(it) }
                     }
                     val d = choice?.delta
                     if (requestTitle) normalizedConversationTitle(d?.title)?.let { owner.conversationTitle = it }
@@ -427,8 +434,11 @@ object StudyAssistant {
                     d?.reasoningContent?.takeIf { it.isNotEmpty() }?.let { r -> onReasoning?.invoke(r) }
                     val delta = d?.content
                     if (!delta.isNullOrEmpty()) {
+                        progress("solve.generating")
                         sb.append(delta)
                         onDelta(delta)
+                    } else if (!d?.reasoningContent.isNullOrEmpty() && !webProgress.running) {
+                        progress("solve.thinking")
                     }
                 }
             }
@@ -644,11 +654,11 @@ object StudyAssistant {
 
     /** Prepare an oriented JPEG; gallery formats and full-size camera files need not be valid API images. */
     internal suspend fun detectCrop(path: String, timeoutMs: Long, manual: Boolean,
-                                   target: ImageAutoCrop.NormRect?, answerSheet: Boolean, quarterTurns: Int = 0,
+                                   target: ImageAutoCrop.NormRect?, answerSheet: Boolean, rotationDegrees: Float = 0f,
                                    onUsage: (DeepSeekUsage?) -> Unit = {}): CropAiResult {
         return try {
             if (KeyManager.getApiKey().isBlank()) return CropAiResult("crop.aiKey")
-            val jpeg = compressImage(File(path), maxDim = 1280, quarterTurns = quarterTurns)
+            val jpeg = compressImage(File(path), maxDim = 1280, rotationDegrees = rotationDegrees)
             val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
             requestCrop(b64, timeoutMs, manual, target, answerSheet, onUsage)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -768,8 +778,8 @@ object StudyAssistant {
 
 
     /** 图片压缩为 JPEG 字节（发送前处理，最大边长 maxDim，质量 quality） */
-    fun compressImage(file: File, maxDim: Int = 1280, quality: Int = 80, quarterTurns: Int = 0): ByteArray {
-        val bitmap = CaptureImage.decode(file.absolutePath, maxDim, quarterTurns)
+    fun compressImage(file: File, maxDim: Int = 1280, quality: Int = 80, rotationDegrees: Float = 0f): ByteArray {
+        val bitmap = CaptureImage.decode(file.absolutePath, maxDim, rotationDegrees)
         return try {
             ByteArrayOutputStream().use { out ->
                 check(bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out))
