@@ -13,19 +13,25 @@
 個人自用安卓學習工具，用於拍照/圖文提問、AI 解答、錯題整理與複習，無賬號體系或自有服務器。
 由 zsz 開發，DeepSeek 與 GPT 輔助編寫。
 
-> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.7_Compat（versionCode 157）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
+> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.7.1_Compat（versionCode 158）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
 
 [Study Assistant · README](../readme/README.zh-TW.md)
 
 ## 下載 APK
 
 - **Android 16+** · [下載最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下載相容版本 v0.7.7_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7_Compat)
+- **Android 9–15** · [下載相容版本 v0.7.7.1_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.1_Compat)
 
 [所有歷史版本](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 版本記錄
 
+
+### v0.7.7.1_Compat
+
+- 問答首問和追問共用輸入格式欄，支援對齊、粗體、斜體、底線、刪除線和上標／下標，可在輸入框中即時預覽。
+- 使用者訊息保留原文中的底線等字元，只有明確設定的樣式才會套用到氣泡。修正了正文被誤判為「繼續生成」按鈕的問題。
+- 📌 `versionCode` **158**.
 
 ### v0.7.7_Compat
 

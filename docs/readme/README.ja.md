@@ -16,7 +16,7 @@ zsz が DeepSeek と GPT の支援で開発。
 ## APK のダウンロード
 
 - **Android 16+** · [最新の正式版をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [互換版 v0.7.7_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7_Compat)
+- **Android 9–15** · [互換版 v0.7.7.1_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.1_Compat)
 - [互換版の説明と更新履歴](../compatible/README.ja.md)
 
 この入口は両配布版で共通です。以下の技術情報と履歴はメイン版のものです。互換版の対応範囲と個別の更新履歴は上記の説明をご覧ください。
@@ -62,6 +62,12 @@ AGP **9.5.2**、Gradle wrapper **9.9.2**、JDK **25** · KSP **2.3.14**、compil
 
 ## バージョン履歴
 
+
+### v0.7.7.1
+
+- 最初の質問と追加質問に、配置、太字、斜体、下線、取り消し線、上付き・下付き文字を設定できます。入力中に変更を確認できます。
+- ユーザーのメッセージではアンダースコアなどがそのまま表示され、指定した書式だけが適用されます。本文が「生成を続ける」ボタンと誤認される問題を修正しました。
+- 📌 `versionCode` **158**.
 
 ### v0.7.7
 

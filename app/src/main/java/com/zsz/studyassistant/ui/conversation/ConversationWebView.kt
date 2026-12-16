@@ -36,7 +36,10 @@ data class ChatMsg(val role: String, val content: String, val images: List<Strin
     val sources: List<com.zsz.studyassistant.data.AiSource> = emptyList(), val sourcesLabel: String = "",
     val documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
     val showImagesInline: Boolean = false,
-    @kotlinx.serialization.Transient val regenerateLabel: String? = null) {
+    @kotlinx.serialization.Transient val regenerateLabel: String? = null,
+    val renderMarkdown: Boolean = role == "assistant",
+    val inputFormat: com.zsz.studyassistant.data.InputFormat? = null,
+    @kotlinx.serialization.Transient val continuationLabel: String? = null) {
     internal fun sourceText(scope: String): String? = when (scope) {
         "body" -> content
         "thinking" -> thinking
@@ -570,6 +573,13 @@ private class ResetOnFocusWebView(context: android.content.Context) : Conversati
 internal fun buildMessagesJson(messages: List<ChatMsg>, revisions: List<String>? = null): String = JSONArray().apply {
     messages.forEachIndexed { index, m ->
         put(JSONObject().put("role", m.role).put("content", m.content).put("images", JSONArray(m.images))
+            .put("renderMarkdown", m.renderMarkdown)
+            .put("continuationLabel", m.continuationLabel)
+            .put("inputFormat", m.inputFormat?.bounded(m.content.length)?.let { format ->
+                JSONObject().put("alignment", format.alignment.name).put("spans", JSONArray().apply {
+                    format.spans.forEach { put(JSONObject().put("start", it.start).put("end", it.end).put("style", it.style.name)) }
+                })
+            })
             .put("showImagesInline", m.showImagesInline)
             .put("renderRevision", revisions?.get(index))
             .put("thinking", m.thinking ?: JSONObject.NULL).put("thinkingOpen", m.thinkingOpen)

@@ -91,7 +91,8 @@ data class ChatItem(val id: Long, val role: String, val content: String, val ima
                     /** Per-request exclusions; originals remain attached to their historical messages. */
                     val excludedDocumentHashes: List<String> = emptyList(),
                     val promptInventory: com.zsz.studyassistant.data.PromptInventory? = null,
-                    val bookmarks: List<ConversationBookmark> = emptyList())
+                    val bookmarks: List<ConversationBookmark> = emptyList(),
+                    val inputFormat: com.zsz.studyassistant.data.InputFormat? = null)
 
 internal fun withConversationTitle(items: List<ChatItem>, title: String?): List<ChatItem> {
     val label = com.zsz.studyassistant.data.normalizedConversationTitle(title) ?: return items
@@ -1448,6 +1449,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val snapshotItems = items.toList()
         return prepare@{
             val items = snapshotItems
+            val originalQuestion = items.firstOrNull { it.role == "question" }
+            val requestQuestion = originalQuestion?.takeIf { it.content == questionText }?.inputFormat
+                ?.withScriptNotation(questionText) ?: questionText
             val msgs = mutableListOf<DeepSeekMessage>()
             // 回答语言 + 用户自定义要求：统一在这里注入，拍题/直接提问/追问/重新生成都走这条路径
             msgs.add(StudyAssistant.languageSystemMessage(aiLang, prompt))
@@ -1458,11 +1462,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else StudyAssistant.visionUserMessageMulti(multiImages, categoryNames, tagNames))
             } else if (gradeMode && questionImages.isNotEmpty()) {
                 msgs.add(StudyAssistant.userMessageWithEncodedImages(
-                    StudyAssistant.solvePrompt(categoryNames, tagNames) + "\n【我的题目/问题】" + questionText, questionImages))
+                    StudyAssistant.solvePrompt(categoryNames, tagNames) + "\n【我的题目/问题】" + requestQuestion, questionImages))
             } else if (directImages.isNotEmpty()) {
                 // 直接提问：文字 + 多图一起作为问题
                 // ★ 带图的「直接提问」原来用追问提示词（不问分类/知识点）→ 改用搜题指令，保证与拍题一致
-                val text = StudyAssistant.solvePrompt(categoryNames, tagNames) + "\n【我的题目/问题】" + questionText
+                val text = StudyAssistant.solvePrompt(categoryNames, tagNames) + "\n【我的题目/问题】" + requestQuestion
                 msgs.add(if (questionImages.size == directImages.size)
                     StudyAssistant.userMessageWithEncodedImages(text, questionImages)
                 else StudyAssistant.userMessageWithImages(text, directImages))
@@ -1471,12 +1475,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     StudyAssistant.solvePrompt(categoryNames, tagNames), questionImages)
                 else StudyAssistant.visionUserMessage(imageBytes, categoryNames, tagNames))
             } else if (questionText.isNotBlank()) {
-                msgs.add(StudyAssistant.textSolveMessage(questionText, categoryNames, tagNames))
+                msgs.add(StudyAssistant.textSolveMessage(requestQuestion, categoryNames, tagNames))
             }
-            val originalQuestion = items.firstOrNull { it.role == "question" }
             val originalDocuments = originalQuestion?.documents.orEmpty()
             if (originalDocuments.isNotEmpty()) {
-                if (msgs.lastOrNull()?.role != "user") msgs.add(StudyAssistant.textSolveMessage(questionText, categoryNames, tagNames))
+                if (msgs.lastOrNull()?.role != "user") msgs.add(StudyAssistant.textSolveMessage(requestQuestion, categoryNames, tagNames))
             }
             val excluded = items.lastOrNull { it.role == "user" }?.excludedDocumentHashes.orEmpty().toSet()
             if (msgs.lastOrNull()?.role == "user") msgs[msgs.lastIndex] = withQuestionAttachments(msgs.last(),
@@ -1518,13 +1521,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 "user" -> {
                     val imgs = item.images
+                    val question = item.quote?.question
+                    val requestText = item.inputFormat?.let { format ->
+                        if (question != null && item.content.endsWith(question))
+                            item.content.dropLast(question.length) + format.withScriptNotation(question)
+                        else format.withScriptNotation(item.content)
+                    } ?: item.content
                     val documents = if (index == latestUserIndex) item.documents
                         else item.documents.filterNot { it.sha256 in excluded }
                     if (imgs.isNullOrEmpty()) {
-                        msgs.add(DeepSeekMessage("user", JsonPrimitive(item.content), localDocuments = documents))
+                        msgs.add(DeepSeekMessage("user", JsonPrimitive(requestText), localDocuments = documents))
                     } else {
                         // 追问带有附图的 user 消息 → 视觉模型（文字 + 多图）
-                        msgs.add(StudyAssistant.userMessageWithEncodedImages(item.content, imgs).copy(localDocuments = documents))
+                        msgs.add(StudyAssistant.userMessageWithEncodedImages(requestText, imgs).copy(localDocuments = documents))
                     }
                 }
                 // "question" 已作为题目消息
@@ -1557,7 +1566,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun addItem(role: String, content: String, images: List<String>? = null, thinking: String? = null,
                         quote: QuotedFollowUp? = null, gradePart: String? = null,
                         documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
-                        excludedDocumentHashes: List<String> = emptyList()) {
+                        excludedDocumentHashes: List<String> = emptyList(),
+                        inputFormat: com.zsz.studyassistant.data.InputFormat? = null) {
         // 助手消息默认带上本轮思考（这样所有调用方都不用改，避免"正文一出思考就没了"）
         val th = thinking ?: if (role == "assistant") thinkingText?.takeIf { it.isNotBlank() } else null
         val suggestions = if (role == "assistant" && chatItems.none { it.role == "assistant" })
@@ -1565,7 +1575,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         chatItems = chatItems + ChatItem(chatItems.size.toLong(), role, content, images, th, quote,
             gradePart = gradePart, notebookSuggestions = suggestions,
             aiContext = if (role == "assistant") completedAiContext else null, documents = documents,
-            excludedDocumentHashes = excludedDocumentHashes)
+            excludedDocumentHashes = excludedDocumentHashes, inputFormat = inputFormat)
     }
 
     fun notebookSaveSuggestions() = com.zsz.studyassistant.data.firstAnswerSuggestions(
@@ -2435,7 +2445,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 直接提问：文字 + 可选多张图，作为一条问题解答 */
-    fun solveDirect(text: String, images: List<ByteArray>, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList()): Boolean {
+    fun solveDirect(text: String, images: List<ByteArray>, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
+                    format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat()): Boolean {
         if (!solveInputDraft.editable) return false
         if (busy || dataBusy || (text.isBlank() && images.isEmpty() && documents.isEmpty())) return false
         if (documents.size > 20) { error = com.zsz.studyassistant.ui.stringsFor(uiLang)["document.tooMany"]; return false }
@@ -2447,7 +2458,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             questionText = text
             directImages = images
             questionImages = encoded
-            addItem("question", text, encoded.ifEmpty { null }, documents = documents)
+            addItem("question", text, encoded.ifEmpty { null }, documents = documents, inputFormat = format.bounded(text.length))
             recordSolveSession("ask", create = true)
             val model = if (images.isNotEmpty()) StudyAssistant.MODEL_VISION else StudyAssistant.MODEL_TEXT
             runCall(model, onDone = { reply ->
@@ -2464,7 +2475,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 接续追问（可附带 1~3 张图，文字 + 图一起发给视觉模型） */
     fun sendFollowUp(text: String, images: List<ByteArray> = emptyList(), quotedText: String? = null,
                      quoteAnchor: QuoteAnchor? = null, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
-                     excludedDocumentHashes: Set<String> = emptySet()): Boolean {
+                     excludedDocumentHashes: Set<String> = emptySet(),
+                     format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat()): Boolean {
         if (busy || dataBusy || !solveInputDraft.editable) return false
         if(streamInterrupted) { error=com.zsz.studyassistant.ui.stringsFor(uiLang)["draft.resolveFirst"]; return false }
         if (text.isBlank() && images.isEmpty() && documents.isEmpty()) return false
@@ -2484,7 +2496,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 strings["solve.quoteTitle"] + ":\n" + quote + "\n\n" + strings["solve.quoteQuestion"] + ":\n" + text
             } ?: text
             addItem("user", content, encoded, quote = quotedText?.takeIf { it.isNotBlank() }?.let { QuotedFollowUp(it, text, quoteAnchor) },
-                documents = documents, excludedDocumentHashes = excluded.sorted())
+                 documents = documents, excludedDocumentHashes = excluded.sorted(), inputFormat = format.bounded(text.length))
             val model = if (isPhoto || gradeMode || images.isNotEmpty()) StudyAssistant.MODEL_VISION else StudyAssistant.MODEL_TEXT
             runCall(model, onDone = { reply ->
                 // 追问也剔掉回显的元信息行（否则答案里会又冒出「题目：…」）

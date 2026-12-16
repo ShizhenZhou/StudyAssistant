@@ -36,6 +36,11 @@
   .bubble{max-width:92%;padding:10px 12px;border-radius:14px;margin:8px 0;font-size:calc(15px * var(--k));line-height:1.6;}
   .bubble.assistant{background:var(--bubble-ai);color:var(--fg);align-self:flex-start;border:1px solid var(--bubble-ai-border);}
   .bubble.user{background:var(--bubble-user);color:var(--fg);align-self:flex-end;border:1px solid var(--bubble-user-border);}
+  .bubble.user.input-aligned{width:92%;max-width:32rem;box-sizing:border-box;}
+  .literal-input{white-space:pre-wrap;}
+  .literal-input.align-center{text-align:center;}
+  .literal-input.align-end{text-align:end;}
+  .literal-input.align-justify{text-align:justify;}
   .answer-actions{display:flex;justify-content:flex-end;margin:-6px -6px 2px 0;}
   .regenerate-answer{min-width:0;min-height:44px;padding:4px 8px;border:0;border-radius:8px;background:transparent;
     color:var(--answer-accent,var(--fg));font:inherit;font-size:calc(13px * var(--k));overflow-wrap:anywhere;cursor:pointer;}
@@ -615,7 +620,7 @@ function msgKey(m){
   // ★ 思考流必须进 key：否则思考增长时 content 不变 → key 不变 → 增量渲染跳过该气泡 → 思考块整段不刷新
   return (m.messageKey||'') + '|' + JSON.stringify(m.quoteAnchor||null) + '|' + m.role + '|' + (m.content||'') + '|' + (m.quotedText||'') + '|' + imgs + '|' + imageKey
        + '|' + JSON.stringify(m.documents||[]) + '|' + JSON.stringify(m.sources||[]) + '|' + (m.sourcesLabel||'') + '|' + (m.thinking||'') + '|' + (m.thinkingOpen?1:0) + '|' + (m.thinkingDone?1:0)
-       + '|' + (m.regenerateLabel||'');
+       + '|' + (m.regenerateLabel||'') + '|' + m.renderMarkdown + '|' + JSON.stringify(m.inputFormat||null) + '|' + (m.continuationLabel||'');
 }
 // Reconcile against a fresh parse, rather than guessing where a streamed Markdown block is final.
 // Equal subtrees keep their DOM, selection and formula scroll position. Only changed leaves are edited.
@@ -648,7 +653,35 @@ function reconcileMessageNode(current, next){
   }
   for(var n=newChildren.length;n<oldChildren.length;n++) oldChildren[n].remove();
 }
-function bubbleHtml(m, idx){
+ function literalInputHtml(text, format){
+   var tags = {BOLD:'strong', ITALIC:'em', UNDERLINE:'u', STRIKE:'s', SUPERSCRIPT:'sup', SUBSCRIPT:'sub'};
+   var spans = format && Array.isArray(format.spans) ? format.spans : [];
+   if(!spans.length) return esc(text);
+   var changes = [];
+   spans.slice(0,2048).forEach(function(span){
+     if(!span || !Object.prototype.hasOwnProperty.call(tags,span.style) ||
+        !Number.isInteger(span.start) || !Number.isInteger(span.end) ||
+        span.start < 0 || span.start >= span.end || span.end > text.length) return;
+     changes.push({at:span.start,style:span.style,delta:1},{at:span.end,style:span.style,delta:-1});
+   });
+   changes.sort(function(a,b){return a.at-b.at;});
+   var result = [], active = {}, start = 0;
+   function append(end){
+     if(end <= start) return;
+     var piece = esc(text.slice(start,end));
+     Object.keys(tags).forEach(function(style){
+       if(active[style] > 0) piece = '<'+tags[style]+'>'+piece+'</'+tags[style]+'>';
+     });
+     result.push(piece); start = end;
+   }
+   changes.forEach(function(change){
+     append(change.at);
+     active[change.style] = (active[change.style]||0)+change.delta;
+   });
+   append(text.length);
+   return result.join('');
+ }
+ function bubbleHtml(m, idx){
   var cls = (m.role==='assistant') ? 'assistant' : 'user';
   var locked = !!lockedSet[idx];              // 题干 / AI 首条回复：多选时不可选、不可删
   var isSel = !locked && !!selectedSet[idx];
@@ -669,16 +702,15 @@ function bubbleHtml(m, idx){
     imgHtml = (m.showImagesInline || m.role === 'assistant' || !hasText) ? imgs :
       ('<details class="origimg"><summary>📷 ' + esc(TL().viewImages) + '</summary>' + imgs + '</details>');
   }
-  // 末尾的「继续生成」标记：[[CONTINUE|文案]] → 蓝色可点一行（生成中断时由原生追加）
   var text = m.content || '';
-  var contLabel = null;
-  var ci = text.indexOf('[[CONTINUE|');
-  if(ci >= 0){
-    var cj = text.indexOf(']]', ci);
-    if(cj > ci){ contLabel = text.substring(ci + 11, cj); text = text.substring(0, ci); }
-  }
+   var contLabel = typeof m.continuationLabel === 'string' ? m.continuationLabel : null;
+   var markdown = m.renderMarkdown === true || (m.renderMarkdown !== false && cls === 'assistant');
+   var alignments = {CENTER:' align-center',END:' align-end',JUSTIFY:' align-justify'};
+   var alignment = m.inputFormat && m.inputFormat.alignment;
+   var alignmentClass = !markdown && Object.prototype.hasOwnProperty.call(alignments,alignment) ? alignments[alignment] : '';
+   var bodyClass = markdown ? 'message-text' : 'message-text literal-input'+alignmentClass;
   // 内容为空（例如只有原图的题目气泡）时不渲染正文，避免多出一个空行
-  var body = (text && text.length) ? '<div class="message-text">'+renderMath(text)+'</div>' : '';
+   var body = text.length ? '<div class="'+bodyClass+'">'+(markdown ? renderMath(text) : literalInputHtml(text,m.inputFormat))+'</div>' : '';
   if(m.role === 'user' && m.quotedText){
     body = '<div class="quoted-text">'+renderMath(m.quotedText)+'</div>' + body;
   }
@@ -746,7 +778,7 @@ function bubbleHtml(m, idx){
   if(contLabel !== null){
     body += '<div class="continue" onclick="event.stopPropagation();continueGen()">'+esc(contLabel)+'</div>';
   }
-  return '<div class="bubble '+cls+(selectionMode?' selmode':'')+(isSel?' selected':'')+(locked?' locked':'')+'" data-idx="'+idx+'"'
+   return '<div class="bubble '+cls+(alignmentClass?' input-aligned':'')+(selectionMode?' selmode':'')+(isSel?' selected':'')+(locked?' locked':'')+'" data-idx="'+idx+'"'
        + ' onclick="bubbleTap('+idx+')">' + (thinkHtml || actions) + body + imgHtml
        + (selectionMode ? '<div class="pick">'+(isSel?'✓':'')+'</div>' : '') + '</div>';
 }

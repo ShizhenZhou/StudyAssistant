@@ -8,6 +8,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InputDraftStoreTest {
+    @Test fun explicitStylesKeepLiteralTextAndRoundTripWithTheDraft() = withStore { directory, store ->
+        val text = "  x_1 and x_2  "
+        val format = InputFormat(alignment = InputAlignment.CENTER)
+            .toggle(2, 5, InputTextStyle.BOLD).toggle(4, 5, InputTextStyle.SUBSCRIPT)
+        val metadata = InputDraftMetadata(InputDraftStore.NEW_ASK, text, format = format)
+        store.write(InputDraftSnapshot(metadata))
+        assertEquals(metadata, InputDraftStore(directory).read(InputDraftStore.NEW_ASK)?.metadata)
+        assertEquals("  x_<sub>1</sub> and x_2  ", format.withScriptNotation(text))
+        assertEquals(listOf(InputStyleRange(0, 3, InputTextStyle.BOLD), InputStyleRange(2, 3, InputTextStyle.SUBSCRIPT)),
+            format.forSubstring(2, text.trimEnd().length).spans)
+    }
+
+    @Test fun editUsesTheCaretWhenDifferentStylesTouchIdenticalLetters() {
+        val bold = InputTextStyle.BOLD
+        val italic = InputTextStyle.ITALIC
+        val format = InputFormat(spans = listOf(InputStyleRange(1, 3, bold)))
+        val edit = inputTextEdit("aaa", "aaaa", 1, 1, 2)
+        assertEquals(InputTextEdit(1, 1, 1), edit)
+        val inserted = format.replace(edit.start, edit.end, edit.inserted, setOf(italic))
+        assertEquals(listOf(InputStyleRange(1, 2, italic), InputStyleRange(2, 4, bold)), inserted.spans)
+        assertEquals(format, inserted.replace(1, 2, 0, emptySet()))
+        val superscript = format.toggle(1, 2, InputTextStyle.SUPERSCRIPT)
+            .toggle(1, 2, InputTextStyle.SUBSCRIPT)
+        assertEquals(setOf(bold, InputTextStyle.SUBSCRIPT), superscript.stylesAt(1, 2))
+    }
+
     private fun withStore(block: (File, InputDraftStore) -> Unit) {
         val directory = Files.createTempDirectory("input-draft-fixture").toFile()
         try { block(directory, InputDraftStore(directory)) } finally { directory.deleteRecursively() }

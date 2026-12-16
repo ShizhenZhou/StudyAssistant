@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.7_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7_Compat)
+- **Android 9–15** · [호환 버전 v0.7.7.1_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.1_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,12 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.7.1
+
+- 첫 질문과 후속 질문에 정렬, 굵게, 기울임, 밑줄, 취소선, 위 첨자, 아래 첨자를 적용하고 입력 중에 미리 볼 수 있습니다.
+- 사용자 메시지의 밑줄 문자 등은 원문대로 표시되며 선택한 서식만 적용됩니다. 본문이 ‘계속 생성’ 버튼으로 잘못 표시되는 문제를 수정했습니다.
+- 📌 `versionCode` **158**.
 
 ### v0.7.7
 

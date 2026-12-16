@@ -76,6 +76,7 @@ internal fun ConversationInputBar(
     onRemoveQuote: () -> Unit = {},
     quoteFocusSignal: Int = 0,
     draft: SolveInputDraft? = null,
+    editorEnabled: Boolean = true,
     hasDocuments: Boolean = false,
     attachments: @Composable () -> Unit = {},
     tools: (@Composable () -> Unit)? = null
@@ -100,6 +101,7 @@ internal fun ConversationInputBar(
                             val separator = if (value.isEmpty() || value.last().isWhitespace()) "" else "\n"
                             onValueChange(value + separator + prompt)
                         },
+                        enabled = editorEnabled,
                         label = { Text(prompt) }
                     )
                 }
@@ -159,15 +161,18 @@ internal fun ConversationInputBar(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSymbol(AppIcon.Gallery, size = 23.dp) }
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp).then(editor),
-                placeholder = { Text(hint, fontSize = 14.sp, maxLines = 1, softWrap = false) },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                maxLines = 3,
-                shape = RoundedCornerShape(22.dp)
-            )
+            val field = Modifier.weight(1f).heightIn(min = 44.dp).then(editor)
+            val shape = RoundedCornerShape(22.dp)
+            val placeholder: @Composable () -> Unit = { Text(hint, fontSize = 14.sp, maxLines = 1, softWrap = false) }
+            val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp)
+            if (draft != null) {
+                OutlinedTextField(value = draft.editorValue, onValueChange = draft::updateEditor, enabled = editorEnabled,
+                    modifier = field, placeholder = placeholder, textStyle = style.copy(textAlign = draft.format.alignment.textAlign),
+                    visualTransformation = remember(draft.format) { inputVisualTransformation(draft.format) }, maxLines = 3, shape = shape)
+            } else {
+                OutlinedTextField(value = value, onValueChange = onValueChange, modifier = field,
+                    placeholder = placeholder, textStyle = style, maxLines = 3, shape = shape)
+            }
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = onSend,

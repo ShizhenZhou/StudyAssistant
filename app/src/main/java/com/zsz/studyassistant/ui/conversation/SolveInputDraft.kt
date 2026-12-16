@@ -4,7 +4,14 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.zsz.studyassistant.data.ConversationDocument
+import com.zsz.studyassistant.data.InputAlignment
+import com.zsz.studyassistant.data.InputFormat
+import com.zsz.studyassistant.data.InputTextStyle
+import com.zsz.studyassistant.data.inputTextEdit
+import com.zsz.studyassistant.data.opposite
 import java.util.UUID
 
 /** Lives with one solve session across Activity recreation; image bytes never enter saved instance state. */
@@ -14,7 +21,58 @@ internal class SolveInputDraft(val storageKey: String? = null) {
     var restoreFailed by mutableStateOf(false)
     var saveFailed by mutableStateOf(false)
     val editable: Boolean get() = !restoring && !restoreFailed
-    var text by mutableStateOf("")
+    var editorValue by mutableStateOf(TextFieldValue())
+        private set
+    val text: String get() = editorValue.text
+    var format by mutableStateOf(InputFormat())
+        private set
+    private var typingStyles by mutableStateOf<Set<InputTextStyle>?>(null)
+    val selectedStyles: Set<InputTextStyle> get() = editorValue.selection.let {
+        if (it.collapsed) typingStyles ?: format.stylesAt(it.min, it.max) else format.stylesAt(it.min, it.max)
+    }
+
+    fun updateEditor(value: TextFieldValue) {
+        val previous = editorValue
+        if (value.text != previous.text) {
+            val edit = inputTextEdit(previous.text, value.text, previous.selection.min, previous.selection.max, value.selection.max)
+            val styles = if (previous.selection.collapsed) typingStyles ?: format.stylesAt(edit.start, edit.start)
+                else format.stylesAt(edit.start, edit.end)
+            format = format.replace(edit.start, edit.end, edit.inserted, styles)
+        } else if (value.selection != previous.selection) {
+            typingStyles = null
+        }
+        editorValue = value
+    }
+
+    fun insertText(value: String) {
+        val selection = editorValue.selection
+        updateEditor(TextFieldValue(text.replaceRange(selection.min, selection.max, value),
+            TextRange(selection.min + value.length)))
+    }
+
+    fun appendText(value: String) {
+        updateEditor(TextFieldValue(text, TextRange(text.length)))
+        insertText(value)
+    }
+
+    fun toggleStyle(style: InputTextStyle) {
+        val selection = editorValue.selection
+        if (selection.collapsed) {
+            val current = selectedStyles
+            typingStyles = if (style in current) current - style else current.filterNot { it == style.opposite }.toSet() + style
+        } else {
+            format = format.toggle(selection.min, selection.max, style)
+        }
+    }
+
+    fun align(alignment: InputAlignment) { format = format.copy(alignment = alignment) }
+    fun clearFormat() { format = InputFormat(); typingStyles = null }
+
+    fun requestFormat(): InputFormat {
+        val trimmed = text.trim()
+        val start = text.indexOf(trimmed)
+        return format.forSubstring(start, start + trimmed.length)
+    }
     var quote by mutableStateOf<QuoteSelection?>(null)
     val images = androidx.compose.runtime.mutableStateMapOf<Uri, ByteArray>()
     val correctedTexts = androidx.compose.runtime.mutableStateMapOf<Uri, String>()
@@ -44,12 +102,15 @@ internal class SolveInputDraft(val storageKey: String? = null) {
         return com.zsz.studyassistant.data.InputDraftSnapshot(
             com.zsz.studyassistant.data.InputDraftMetadata(key, text, quote?.text, quote?.anchor,
                 available.map { com.zsz.studyassistant.data.InputImageMetadata(it.toString(), correctedTexts[it]) },
-                documents.toList(), documentSelection, excludedDocumentHashes.toSet()), available.map { images.getValue(it) })
+                documents.toList(), documentSelection, excludedDocumentHashes.toSet(),
+                format = format.takeUnless { it == InputFormat() }), available.map { images.getValue(it) })
     }
 
     fun restore(value: com.zsz.studyassistant.data.InputDraftSnapshot) {
         require(value.metadata.key == storageKey)
-        text = value.metadata.text
+        editorValue = TextFieldValue(value.metadata.text, TextRange(value.metadata.text.length))
+        format = value.metadata.format?.bounded(text.length) ?: InputFormat()
+        typingStyles = null
         quote = value.metadata.quote?.let { QuoteSelection(it, value.metadata.anchor) }
         val uris = value.metadata.images.map { Uri.parse(it.uri) }
         images.putAll(uris.zip(value.images))
@@ -61,7 +122,7 @@ internal class SolveInputDraft(val storageKey: String? = null) {
     }
 
     fun clearInput() {
-        text = ""; quote = null; attachments = emptyList(); documents = emptyList()
+        editorValue = TextFieldValue(); clearFormat(); quote = null; attachments = emptyList(); documents = emptyList()
         documentSelection = null; excludedDocumentHashes = emptySet()
     }
 

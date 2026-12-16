@@ -274,7 +274,8 @@ fun SolveScreen(
     //    WebView 收到的 JSON 一模一样 → 表现成「思考不流式输出（最后一次性蹦出来）」。必须进 key。
     // Stable bubbles retain their lazy source hashes while only the streaming tail changes.
     val review = sessionMode == SessionMode.REVIEW
-    val mappedMessages = remember(vm.chatItems, vm.questionImages, vm.gradeMode, review, answerRevealed, vm.thinkingEnabled, s) {
+    val modelTranscribedQuestion = vm.questionFromPhoto && !vm.askMode
+    val mappedMessages = remember(vm.chatItems, vm.questionImages, vm.gradeMode, review, answerRevealed, vm.thinkingEnabled, modelTranscribedQuestion, s) {
         val gradingQuestion = if (review) vm.currentReviewGradingInput() else null
         var items = if (review && !answerRevealed) vm.chatItems.filter { it.role == "question" } else vm.chatItems
         // ★ 兜底去重：题干项按内容去重（旧数据/不同入口可能塞进重复题干，表现为"题目出现两遍"）
@@ -307,8 +308,11 @@ fun SolveScreen(
             val hideImageMessageText = review && imgs.isNotEmpty() && (!isQuestion || text.trim() == "（图片题）")
             ChatMsg(
                 role = if (c.role == "assistant") "assistant" else "user",
-                content = if (c.answerPending) s["solve.answerPending"] + "\n\n[[CONTINUE|" + s["solve.continueGen"] + "]]"
+                content = if (c.answerPending) s["solve.answerPending"]
                     else if (hideImageMessageText) "" else c.quote?.question ?: text,
+                continuationLabel = s["solve.continueGen"].takeIf { c.answerPending },
+                inputFormat = c.inputFormat.takeUnless { hideImageMessageText || (c.quote == null && text != c.content) },
+                renderMarkdown = c.role == "assistant" || (isQuestion && c.inputFormat == null && modelTranscribedQuestion),
                 sources = if (hideImageMessageText) emptyList() else c.aiContext?.sources().orEmpty(),
                 sourcesLabel = s["ai.web.sources"],
                 quotedText = if (hideImageMessageText) null else c.quote?.text,
@@ -335,8 +339,8 @@ fun SolveScreen(
             // 空内容也显示中断状态和继续生成入口。
             vm.streamInterrupted -> mapped + ChatMsg(
                 role = "assistant",
-                content = live.ifEmpty { s["solve.generationInterrupted"] } + "\n\n[[CONTINUE|" +
-                    s[if (vm.retryAiRequest) "solve.retryRequest" else "solve.continue"] + "]]",
+                content = live.ifEmpty { s["solve.generationInterrupted"] },
+                continuationLabel = s[if (vm.retryAiRequest) "solve.retryRequest" else "solve.continue"],
                 images = emptyList(),
                 thinking = if (vm.thinkingEnabled) vm.thinkingText else null,
                 thinkingOpen = true,
@@ -399,11 +403,13 @@ fun SolveScreen(
     }
     val questionSelected = selectedIndices.any { sourceIndices.getOrNull(it) in com.zsz.studyassistant.protectedMessageIndices(vm.chatItems) }
     // Export stored Q/A, including answers hidden for review, without UI placeholders or streaming tails.
-    val allExportMessages = remember(vm.chatItems, vm.questionImages, vm.thinkingEnabled, s) {
+    val allExportMessages = remember(vm.chatItems, vm.questionImages, vm.thinkingEnabled, modelTranscribedQuestion, s) {
         vm.chatItems.filterNot { it.answerPending }.map { item ->
             ChatMsg(
                 role = if (item.role == "assistant") "assistant" else "user",
                 content = item.quote?.question ?: item.content,
+                inputFormat = item.inputFormat,
+                renderMarkdown = item.role == "assistant" || (item.role == "question" && item.inputFormat == null && modelTranscribedQuestion),
                 images = if (item.role == "question") vm.questionImages.ifEmpty { item.images.orEmpty() } else item.images.orEmpty(),
                 documents = item.documents,
                 thinking = if (vm.thinkingEnabled) item.thinking else null,
@@ -435,10 +441,12 @@ fun SolveScreen(
             onToggleWeb = { vm.updateWebEnabled(!vm.webEnabled) },
             onPickDocument = ::pickDocument,
             onExport = { conversationExport.begin(allExportMessages) },
-            onInsert = { if (inputEnabled) draft.text += it },
+            onInsert = { if (inputEnabled) draft.insertText(it) },
             canToggleWeb = !vm.busy && !vm.streamInterrupted,
             canPickDocument = !vm.busy && !vm.dataBusy && !importingAttachments,
-            canExport = !vm.busy && allExportMessages.isNotEmpty()
+            canExport = !vm.busy && allExportMessages.isNotEmpty(),
+            draft = draft,
+            canFormat = inputEnabled
         )
     }
     val documentAttachments: @Composable () -> Unit = {
@@ -922,9 +930,11 @@ fun SolveScreen(
 
                         documentAttachments()
                         OutlinedTextField(
-                            value = draft.text,
-                            onValueChange = { if (inputEnabled) draft.text = it },
+                            value = draft.editorValue,
+                            onValueChange = draft::updateEditor,
                             enabled = inputEnabled,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = draft.format.alignment.textAlign),
+                            visualTransformation = remember(draft.format) { inputVisualTransformation(draft.format) },
                             placeholder = { Text(s["ask.placeholder"]) },
                             modifier = Modifier.fillMaxWidth().weight(1f).then(editorFocus(draft)),
                             maxLines = 12
@@ -949,7 +959,8 @@ fun SolveScreen(
                             Button(
                                 onClick = {
                                     val requestImages = draft.attachments.mapNotNull(draft.images::get)
-                                    vm.solveDirect(draft.requestText(vm.uiLang), requestImages, documents = draft.documents)
+                                    vm.solveDirect(draft.requestText(vm.uiLang), requestImages, documents = draft.documents,
+                                        format = draft.requestFormat())
                                 },
                                 enabled = !vm.dataBusy && !importingAttachments &&
                                     (draft.text.isNotBlank() || selectedImages.isNotEmpty() || draft.documents.isNotEmpty()),
@@ -1201,14 +1212,15 @@ fun SolveScreen(
                     enabled = !vm.busy && !vm.dataBusy && !importingAttachments)
                 ConversationInputBar(
                     value = draft.text,
-                    onValueChange = { if (inputEnabled) draft.text = it },
+                    onValueChange = { if (inputEnabled) draft.appendText(it.removePrefix(draft.text)) },
                     images = selectedImages,
                     onRemoveImage = { bytes -> if (inputEnabled) draft.attachments = attachments.filterNot { loaded[it] === bytes } },
                     onPickImages = ::pickImages,
                     onSend = {
                         val requestImages = draft.attachments.mapNotNull(draft.images::get)
                         vm.sendFollowUp(draft.requestText(vm.uiLang), requestImages, draft.quote?.text, draft.quote?.anchor,
-                            documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes)
+                            documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes,
+                            format = draft.requestFormat())
                     },
                     busy = vm.busy || vm.dataBusy || importingAttachments,
                     hint = s["solve.followUpHint"],
@@ -1218,6 +1230,7 @@ fun SolveScreen(
                     onRemoveQuote = { if (inputEnabled) draft.quote = null },
                     quoteFocusSignal = quoteFocusSignal,
                     draft = draft,
+                    editorEnabled = inputEnabled,
                     hasDocuments = draft.documents.isNotEmpty(),
                     attachments = documentAttachments,
                     tools = moreTools

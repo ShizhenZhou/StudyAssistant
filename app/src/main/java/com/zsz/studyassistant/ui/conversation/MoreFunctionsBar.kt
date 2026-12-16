@@ -25,26 +25,31 @@ internal fun MoreFunctionsBar(
     canToggleWeb: Boolean,
     canPickDocument: Boolean,
     canExport: Boolean,
+    draft: SolveInputDraft,
+    canFormat: Boolean,
     onBookmarks: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var formulaOpen by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
-        Surface(
-            onClick = { expanded = !expanded },
-            shape = RoundedCornerShape(6.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (expanded) 0.9f else 0.55f),
-            modifier = Modifier.fillMaxWidth().height(22.dp).padding(horizontal = 12.dp)
-        ) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (expanded) "▾" else "▸", fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
-                Spacer(Modifier.width(4.dp))
-                Text(s["tools.more"], fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (key in listOf("tools.more", "inputFormat.title")) {
+                val open = expanded == key
+                Surface(onClick = { expanded = if (open) null else key }, shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (open) 0.9f else 0.55f),
+                    modifier = Modifier.weight(1f).height(32.dp)) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (open) "▾" else "▸", fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
+                        Spacer(Modifier.width(4.dp))
+                        Text(s[key], fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
-        if (expanded) {
+        if (expanded == "inputFormat.title") InputFormatControls(draft, canFormat)
+        if (expanded == "tools.more") {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

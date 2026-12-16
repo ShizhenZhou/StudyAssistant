@@ -25,7 +25,7 @@ internal data class InputDraftMetadata(
     val key: String, val text: String = "", val quote: String? = null, val anchor: QuoteAnchor? = null,
     val images: List<InputImageMetadata> = emptyList(),
     val documents: List<ConversationDocument> = emptyList(), val selection: ConversationDocument? = null,
-    val excludedHashes: Set<String> = emptySet(), val version: Int = 1
+    val excludedHashes: Set<String> = emptySet(), val version: Int = 1, val format: InputFormat? = null
 )
 internal data class InputDraftSnapshot(val metadata: InputDraftMetadata, val images: List<ByteArray> = emptyList()) {
     val bytes: Long get() = images.sumOf { it.size.toLong() } + metadata.text.length * 2L +

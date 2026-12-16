@@ -1,3 +1,7 @@
+v0.7.7.1_Compat
+· Format initial questions and follow-ups with alignment, bold, italic, underline, strikethrough, superscript, and subscript. Preview changes as you type.
+· Your messages preserve literal underscores and other characters and apply only the formatting you select. Fixed message text being mistaken for the Continue generating action.
+
 v0.7.7_Compat
 · 💬 The chat footer shows when requests are sent, waiting, reasoning, searching the web, reading pages, or generating the answer.
 · 🔄 Rotate photos and attachments to any angle in the crop screen. Use the slider, enter a decimal angle, or use the ±90° shortcuts.

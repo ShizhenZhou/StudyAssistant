@@ -129,14 +129,11 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
                 else -> null
             }
             if (qBase != null) {
-                val content = if (vm.similarInterrupted && !vm.similarBusy) {
-                    val action = if (vm.similarCanSave) s["solve.continue"] else s["similar.newQuestion"]
-                    listOfNotNull(qBase.takeIf { it.isNotBlank() }, vm.similarInterruptionMessage, "[[CONTINUE|$action]]")
-                        .joinToString("\n\n")
-                } else {
-                    qBase
-                }
-                add(ChatMsg("assistant", content))
+                val interrupted = vm.similarInterrupted && !vm.similarBusy
+                val content = if (interrupted) listOfNotNull(qBase.takeIf { it.isNotBlank() }, vm.similarInterruptionMessage)
+                    .joinToString("\n\n") else qBase
+                val action = if (vm.similarCanSave) s["solve.continue"] else s["similar.newQuestion"]
+                add(ChatMsg("assistant", content, continuationLabel = action.takeIf { interrupted }))
             }
             addAll(followupBubbles)
             failedPartial?.let { add(ChatMsg("assistant", it)) }
