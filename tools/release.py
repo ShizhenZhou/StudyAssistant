@@ -1333,6 +1333,10 @@ class Release:
             self.save()
         if release["draft"]:
             release = self.github.api(f"releases/{release['id']}", {"body":body,"draft":False,"prerelease":channel == "beta","make_latest":make_latest(self.state)}, method="PATCH")
+            if not replacement and published_identity(release) != expected:
+                raise ReleaseError("Published release differs from the frozen asset identity.")
+            # A draft may expose /untagged-... URLs for the same immutable assets.
+            assets = release["assets"]
         return self.archive_published(release, assets, signed.name, files)
 
 def main():

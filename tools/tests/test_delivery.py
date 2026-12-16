@@ -288,6 +288,40 @@ class DeliveryTest(unittest.TestCase):
                     coordinator.publish(run)
                 download.assert_not_called()
 
+    def test_new_public_archive_uses_live_urls_instead_of_draft_urls(self):
+        version, commit = "0.6.7.8", "a" * 40
+        tag = "v" + version
+        data = b"signed fixture"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_dir = root / ".local-notes/release-state"
+            state_dir.mkdir(parents=True)
+            signed = state_dir / "fixture.apk"
+            signed.write_bytes(data)
+            tools = root / "tools"
+            tools.mkdir()
+            scanner = Path(__file__).resolve().parents[1] / "check-secrets.py"
+            (tools / scanner.name).write_bytes(scanner.read_bytes())
+            notes = root / "notes.md"
+            notes.write_text("## 更新内容\n\nFixture notes.\n", encoding="utf-8")
+            prefix = f"https://github.com/{release.REPO}/releases/download/"
+            asset = dict(id=1, name=signed.name, size=len(data), digest="sha256:" + sha)
+            draft = dict(id=456, tag_name=tag, draft=True, prerelease=False, html_url="release",
+                         assets=[dict(asset, browser_download_url=prefix + "untagged-fixture/" + signed.name)])
+            live_asset = dict(asset, browser_download_url=prefix + tag + "/" + signed.name)
+            public = dict(draft, draft=False, assets=[live_asset])
+            coordinator = release.Release(root, release.GitHub(root))
+            coordinator.state = dict(version=version, manifest=dict(version=version, commit=commit),
+                                     releaseId=draft["id"], signedPath=str(signed.relative_to(root)), signedSha256=sha)
+            coordinator.path = state_dir / "fixture.json"
+            with patch.object(coordinator, "verify"), patch.object(coordinator, "ensure_release_tag"), \
+                 patch.object(coordinator.github, "api", side_effect=[draft, public]), \
+                 patch.object(coordinator.github, "download_release_asset", return_value=data) as download:
+                self.assertEqual("archived", coordinator.publish(123, str(notes))["phase"])
+                download.assert_called_once_with(live_asset)
+                self.assertEqual(release.published_identity(public), coordinator.state["archiveRelease"])
+
     def manifest(self):
         return dict(schema=3, package="com.zsz.studyassistant", version="0.6.8.7", versionCode=88,
                     minSdk=36, targetSdk=37, commit="a"*40, buildUtc="20261030120000",
