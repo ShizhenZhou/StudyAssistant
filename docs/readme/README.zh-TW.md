@@ -16,7 +16,7 @@
 ## 下載 APK
 
 - **Android 16+** · [下載最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下載相容版本 v0.7.7.1_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.1_Compat)
+- **Android 9–15** · [下載相容版本 v0.7.7.2_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.2_Compat)
 - [兼容版說明與更新記錄](../compatible/README.zh-TW.md)
 
 本文是兩發行線共用入口；下方技術參數及歷史記錄以主線為準。相容版的系統範圍和獨立更新彙總見上方說明。
@@ -62,6 +62,13 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM ·
 
 ## 版本記錄
 
+
+### v0.7.7.2
+
+- 引用問答訊息時保留原文與明確設定的樣式，普通底線原樣顯示。
+- PDF 匯出保留對齊、底線、刪除線和上標／下標。
+- 合併重複的並行更新查詢，並為發佈下載驗證增加 GitHub CLI 備援。
+- 📌 `versionCode` **159**.
 
 ### v0.7.7.1
 

@@ -12,12 +12,16 @@ class InputDraftStoreTest {
         val text = "  x_1 and x_2  "
         val format = InputFormat(alignment = InputAlignment.CENTER)
             .toggle(2, 5, InputTextStyle.BOLD).toggle(4, 5, InputTextStyle.SUBSCRIPT)
-        val metadata = InputDraftMetadata(InputDraftStore.NEW_ASK, text, format = format)
+        val quote = "x_1"
+        val quoteFormat = format.forQuote(text, quote, 2, 5)
+        val metadata = InputDraftMetadata(InputDraftStore.NEW_ASK, text, quote = quote, format = format, quoteFormat = quoteFormat)
         store.write(InputDraftSnapshot(metadata))
         assertEquals(metadata, InputDraftStore(directory).read(InputDraftStore.NEW_ASK)?.metadata)
         assertEquals("  x_<sub>1</sub> and x_2  ", format.withScriptNotation(text))
         assertEquals(listOf(InputStyleRange(0, 3, InputTextStyle.BOLD), InputStyleRange(2, 3, InputTextStyle.SUBSCRIPT)),
-            format.forSubstring(2, text.trimEnd().length).spans)
+            quoteFormat.spans)
+        assertEquals(quoteFormat, format.forQuote(text, quote, -1, -1))
+        assertTrue(format.forQuote("x_1 x_1", quote, -1, -1).spans.isEmpty())
     }
 
     @Test fun editUsesTheCaretWhenDifferentStylesTouchIdenticalLetters() {

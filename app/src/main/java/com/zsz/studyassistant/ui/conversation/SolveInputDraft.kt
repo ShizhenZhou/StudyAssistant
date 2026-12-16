@@ -103,7 +103,8 @@ internal class SolveInputDraft(val storageKey: String? = null) {
             com.zsz.studyassistant.data.InputDraftMetadata(key, text, quote?.text, quote?.anchor,
                 available.map { com.zsz.studyassistant.data.InputImageMetadata(it.toString(), correctedTexts[it]) },
                 documents.toList(), documentSelection, excludedDocumentHashes.toSet(),
-                format = format.takeUnless { it == InputFormat() }), available.map { images.getValue(it) })
+                format = format.takeUnless { it == InputFormat() }, quoteFormat = quote?.inputFormat),
+            available.map { images.getValue(it) })
     }
 
     fun restore(value: com.zsz.studyassistant.data.InputDraftSnapshot) {
@@ -111,7 +112,7 @@ internal class SolveInputDraft(val storageKey: String? = null) {
         editorValue = TextFieldValue(value.metadata.text, TextRange(value.metadata.text.length))
         format = value.metadata.format?.bounded(text.length) ?: InputFormat()
         typingStyles = null
-        quote = value.metadata.quote?.let { QuoteSelection(it, value.metadata.anchor) }
+        quote = value.metadata.quote?.let { QuoteSelection(it, value.metadata.anchor, value.metadata.quoteFormat?.bounded(it.length)) }
         val uris = value.metadata.images.map { Uri.parse(it.uri) }
         images.putAll(uris.zip(value.images))
         value.metadata.images.forEachIndexed { index, item -> item.correctedText?.let { correctedTexts[uris[index]] = it } }

@@ -46,6 +46,14 @@ data class InputFormat(
         if (left < right) it.copy(start = left - start, end = right - start) else null
     })
 
+    internal fun forQuote(source: String, excerpt: String, start: Int, end: Int): InputFormat {
+        if (start in 0..source.length && end in start..source.length && end - start == excerpt.length &&
+            source.regionMatches(start, excerpt, 0, excerpt.length)) return forSubstring(start, end)
+        val match = source.indexOf(excerpt)
+        return if (match >= 0 && match == source.lastIndexOf(excerpt)) forSubstring(match, match + excerpt.length)
+        else copy(spans = emptyList())
+    }
+
     internal fun bounded(length: Int): InputFormat =
         copy(spans = spans.take(MAX_SPANS).filter { it.start in 0 until it.end && it.end <= length })
 

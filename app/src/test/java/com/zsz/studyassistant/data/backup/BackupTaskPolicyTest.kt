@@ -18,17 +18,17 @@ class BackupTaskPolicyTest {
         assertFalse(retry(marked = false)) // Includes old, unclassified snapshot failures.
     }
     @Test fun overlappingSummaryReadsShareOnlyMatchingUnfinishedWork() = runBlocking {
-        val reads = BackupSummaryReads<String, Int>()
+        val reads = InFlightReads<String, Int>()
         val finish = CompletableDeferred<Unit>()
         var loads = 0
         val first = async(start = CoroutineStart.UNDISPATCHED) {
             reads.read("tree:generation1") { loads++; finish.await(); 7 }
         }
+        // A directory/configuration change cannot join the old inventory.
+        assertEquals(8, reads.read("tree:generation2") { loads++; 8 })
         val joined = async(start = CoroutineStart.UNDISPATCHED) {
             reads.read("tree:generation1") { error("duplicate scan") }
         }
-        // A directory/configuration change cannot join the old inventory.
-        assertEquals(8, reads.read("tree:generation2") { loads++; 8 })
         finish.complete(Unit)
         assertEquals(7, first.await()); assertEquals(7, joined.await())
         assertEquals(2, loads)
@@ -36,7 +36,7 @@ class BackupTaskPolicyTest {
         assertEquals(3, loads) // A later refresh always scans again, even with the same identity.
     }
     @Test fun summaryCancellationDoesNotCancelOtherReaders() = runBlocking {
-        val reads = BackupSummaryReads<String, Int>()
+        val reads = InFlightReads<String, Int>()
         val first = async(start = CoroutineStart.UNDISPATCHED) {
             reads.read("tree") { awaitCancellation() }
         }
@@ -52,7 +52,7 @@ class BackupTaskPolicyTest {
         assertEquals(12, survivingWaiter.await())
     }
     @Test fun failedSummaryIsSharedButNeverCached() = runBlocking {
-        val reads = BackupSummaryReads<String, Int>()
+        val reads = InFlightReads<String, Int>()
         val finish = CompletableDeferred<Unit>()
         val failure = java.io.IOException("synthetic unavailable provider")
         val first = async(start = CoroutineStart.UNDISPATCHED) {

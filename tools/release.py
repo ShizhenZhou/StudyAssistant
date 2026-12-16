@@ -408,11 +408,30 @@ class GitHub:
             else:
                 with build_opener(HTTPSAssetRedirect()).open(url, timeout=120) as response:
                     data = response.read(size + 1)
-        except (ReleaseError, OSError, HTTPException, subprocess.TimeoutExpired) as error:
-            raise ReleaseError("Public release asset download failed on the official alternate.") from error
-        if not matches_download(data, size, digest):
-            raise ReleaseError("Public release asset download differs from its expected size or SHA-256.")
-        return data
+        except (ReleaseError, OSError, HTTPException, subprocess.TimeoutExpired):
+            data = b""
+        if matches_download(data, size, digest):
+            return data
+
+        # Hosted or rate-limited networks can block both anonymous paths. Let gh
+        # select the exact release attachment and verify its frozen identity below.
+        tag = unquote(url.rsplit("/", 2)[-2])
+        if not re.fullmatch(r"(?:compat_)?v[0-9][A-Za-z0-9._-]*", tag) or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+            raise ReleaseError("Public release asset download failed; no exact GitHub CLI selector.")
+        try:
+            with tempfile.TemporaryDirectory(prefix="sa-release-download-") as directory:
+                target = Path(directory) / "asset"
+                downloaded = command(
+                    [self.gh, "release", "download", tag, "--repo", REPO, "--pattern", name, "--output", str(target)],
+                    root=self.root, timeout=130, check=False,
+                )
+                if downloaded.returncode == 0 and target.is_file() and target.stat().st_size == size:
+                    data = target.read_bytes()
+                    if matches_download(data, size, digest):
+                        return data
+        except (ReleaseError, OSError, subprocess.TimeoutExpired) as error:
+            raise ReleaseError("GitHub CLI could not verify the public release asset.") from error
+        raise ReleaseError("Public release asset download differs from its expected size or SHA-256.")
 
 def update_notes(text):
     marker = "## 更新内容"

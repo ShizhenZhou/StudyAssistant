@@ -33,7 +33,7 @@ class DeliveryTest(unittest.TestCase):
             profile = profile.replace("apkPrefix=SA\n", "apkPrefix=SACompat\n")
         (directory / f"{distribution}.properties").write_text(profile, encoding="utf-8")
 
-    def test_public_asset_failure_uses_one_official_alternate(self):
+    def test_public_asset_failure_uses_official_alternates(self):
         from types import SimpleNamespace
         github = release.GitHub()
         url = "https://github.com/ShizhenZhou/StudyAssistant/releases/download/v0.7.1/fixture.apk"
@@ -76,11 +76,28 @@ class DeliveryTest(unittest.TestCase):
 
         with patch.object(release.shutil, "which", return_value="curl.exe"), \
              patch.object(github, "api") as api, \
-             patch.object(release, "command", side_effect=[wrong_size, wrong_sha]) as command:
+             patch.object(release, "command", side_effect=[wrong_size, wrong_sha, failed]) as command:
             with self.assertRaises(release.ReleaseError):
                 github.download_release_asset(dict(asset, browser_download_url=url))
-            self.assertEqual(2, command.call_count)
+            self.assertEqual(3, command.call_count)
             api.assert_not_called()
+
+        for data in (ok.stdout, wrong_sha.stdout):
+            def download_with_cli(args, **kwargs):
+                if "release" not in args:
+                    return failed
+                self.assertEqual(["release", "download", "v0.7.1", "--repo", release.REPO, "--pattern", asset["name"]], args[1:8])
+                Path(args[args.index("--output") + 1]).write_bytes(data)
+                return SimpleNamespace(returncode=0, stdout=b"")
+
+            with patch.object(release.shutil, "which", return_value="curl.exe"), \
+                 patch.object(release, "command", side_effect=download_with_cli) as command:
+                if data == ok.stdout:
+                    self.assertEqual(data, github.download_release_asset(dict(asset, browser_download_url=url)))
+                else:
+                    with self.assertRaises(release.ReleaseError):
+                        github.download_release_asset(dict(asset, browser_download_url=url))
+                self.assertEqual(3, command.call_count)
 
         with patch.object(release.shutil, "which", return_value=None), \
              patch.object(github, "call", return_value=wrong_size.stdout) as call, \

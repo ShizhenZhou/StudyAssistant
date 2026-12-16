@@ -11,8 +11,56 @@ import android.view.View
 import android.webkit.WebView
 import android.widget.Toast
 import org.json.JSONObject
+import com.zsz.studyassistant.ChatItem
+import com.zsz.studyassistant.data.InputFormat
 
-data class QuoteSelection(val text: String, val anchor: com.zsz.studyassistant.QuoteAnchor? = null)
+data class QuoteSelection(
+    val text: String,
+    val anchor: com.zsz.studyassistant.QuoteAnchor? = null,
+    val inputFormat: com.zsz.studyassistant.data.InputFormat? = null
+)
+
+internal fun ChatItem.usesConversationMarkdown(modelTranscribedQuestion: Boolean): Boolean =
+    role == "assistant" || (role == "question" && inputFormat == null && modelTranscribedQuestion)
+
+/** Recover the format of pre-v0.7.7.2 excerpts when the same conversation still has their source. */
+internal fun conversationQuoteFormats(items: List<ChatItem>, modelTranscribedQuestion: Boolean): Map<String, InputFormat> {
+    val sources = mutableMapOf<String, ChatItem>()
+    val formats = mutableMapOf<String, InputFormat>()
+    for (item in items) {
+        val key = item.messageKey ?: continue
+        val quote = item.quote
+        val anchor = quote?.anchor
+        val source = anchor?.let { sources[it.messageKey] }
+        val format = quote?.inputFormat ?: if (source == null || anchor == null || quote == null) null else {
+            val sourceText: String?
+            val sourceFormat: InputFormat?
+            when (anchor.scope) {
+                "body" -> {
+                    sourceText = source.quote?.question ?: source.content
+                    sourceFormat = if (source.usesConversationMarkdown(modelTranscribedQuestion)) null
+                        else source.inputFormat ?: InputFormat()
+                }
+                "quote" -> {
+                    sourceText = source.quote?.text
+                    sourceFormat = formats[anchor.messageKey]
+                }
+                "thinking" -> {
+                    sourceText = source.thinking
+                    sourceFormat = InputFormat()
+                }
+                else -> {
+                    sourceText = null
+                    sourceFormat = null
+                }
+            }
+            if (sourceText != null) sourceFormat?.forQuote(sourceText, quote.text, anchor.start, anchor.end) else null
+        }
+        if (format != null) formats[key] = format
+        sources[key] = item
+    }
+    return formats
+}
 
 /** Keep Chromium's selection handles and standard actions; add one app-owned action. */
 internal open class ConversationTextSelection(context: Context) : WebView(context) {

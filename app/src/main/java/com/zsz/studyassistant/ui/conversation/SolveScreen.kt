@@ -275,7 +275,10 @@ fun SolveScreen(
     // Stable bubbles retain their lazy source hashes while only the streaming tail changes.
     val review = sessionMode == SessionMode.REVIEW
     val modelTranscribedQuestion = vm.questionFromPhoto && !vm.askMode
-    val mappedMessages = remember(vm.chatItems, vm.questionImages, vm.gradeMode, review, answerRevealed, vm.thinkingEnabled, modelTranscribedQuestion, s) {
+    val quoteFormats = remember(vm.chatItems, modelTranscribedQuestion) {
+        conversationQuoteFormats(vm.chatItems, modelTranscribedQuestion)
+    }
+    val mappedMessages = remember(vm.chatItems, vm.questionImages, vm.gradeMode, review, answerRevealed, vm.thinkingEnabled, modelTranscribedQuestion, quoteFormats, s) {
         val gradingQuestion = if (review) vm.currentReviewGradingInput() else null
         var items = if (review && !answerRevealed) vm.chatItems.filter { it.role == "question" } else vm.chatItems
         // ★ 兜底去重：题干项按内容去重（旧数据/不同入口可能塞进重复题干，表现为"题目出现两遍"）
@@ -312,10 +315,11 @@ fun SolveScreen(
                     else if (hideImageMessageText) "" else c.quote?.question ?: text,
                 continuationLabel = s["solve.continueGen"].takeIf { c.answerPending },
                 inputFormat = c.inputFormat.takeUnless { hideImageMessageText || (c.quote == null && text != c.content) },
-                renderMarkdown = c.role == "assistant" || (isQuestion && c.inputFormat == null && modelTranscribedQuestion),
+                renderMarkdown = c.usesConversationMarkdown(modelTranscribedQuestion),
                 sources = if (hideImageMessageText) emptyList() else c.aiContext?.sources().orEmpty(),
                 sourcesLabel = s["ai.web.sources"],
                 quotedText = if (hideImageMessageText) null else c.quote?.text,
+                quoteInputFormat = if (hideImageMessageText) null else c.quote?.inputFormat ?: c.messageKey?.let(quoteFormats::get),
                 messageKey = c.messageKey,
                 quoteAnchor = if (hideImageMessageText) null else c.quote?.anchor,
                 images = imgs,
@@ -403,17 +407,18 @@ fun SolveScreen(
     }
     val questionSelected = selectedIndices.any { sourceIndices.getOrNull(it) in com.zsz.studyassistant.protectedMessageIndices(vm.chatItems) }
     // Export stored Q/A, including answers hidden for review, without UI placeholders or streaming tails.
-    val allExportMessages = remember(vm.chatItems, vm.questionImages, vm.thinkingEnabled, modelTranscribedQuestion, s) {
+    val allExportMessages = remember(vm.chatItems, vm.questionImages, vm.thinkingEnabled, modelTranscribedQuestion, quoteFormats, s) {
         vm.chatItems.filterNot { it.answerPending }.map { item ->
             ChatMsg(
                 role = if (item.role == "assistant") "assistant" else "user",
                 content = item.quote?.question ?: item.content,
                 inputFormat = item.inputFormat,
-                renderMarkdown = item.role == "assistant" || (item.role == "question" && item.inputFormat == null && modelTranscribedQuestion),
+                renderMarkdown = item.usesConversationMarkdown(modelTranscribedQuestion),
                 images = if (item.role == "question") vm.questionImages.ifEmpty { item.images.orEmpty() } else item.images.orEmpty(),
                 documents = item.documents,
                 thinking = if (vm.thinkingEnabled) item.thinking else null,
                 quotedText = item.quote?.text,
+                quoteInputFormat = item.quote?.inputFormat ?: item.messageKey?.let(quoteFormats::get),
                 quoteAnchor = item.quote?.anchor,
                 messageKey = item.messageKey,
                 sources = item.aiContext?.sources().orEmpty(),
@@ -1220,7 +1225,7 @@ fun SolveScreen(
                         val requestImages = draft.attachments.mapNotNull(draft.images::get)
                         vm.sendFollowUp(draft.requestText(vm.uiLang), requestImages, draft.quote?.text, draft.quote?.anchor,
                             documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes,
-                            format = draft.requestFormat())
+                            format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat)
                     },
                     busy = vm.busy || vm.dataBusy || importingAttachments,
                     hint = s["solve.followUpHint"],

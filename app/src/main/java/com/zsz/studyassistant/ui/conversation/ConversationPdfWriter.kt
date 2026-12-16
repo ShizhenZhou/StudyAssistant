@@ -8,8 +8,13 @@ import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.AbsoluteSizeSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.text.style.SubscriptSpan
+import android.text.style.SuperscriptSpan
 import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
 import android.text.style.ReplacementSpan
 import android.util.Base64
 import android.util.LruCache
@@ -92,10 +97,28 @@ internal class ConversationPdfWriter : AutoCloseable {
                 if(style != 0) value.setSpan(StyleSpan(style),start,value.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if(run.optBoolean("mono")) value.setSpan(TypefaceSpan("monospace"),start,value.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if(run.has("size")) value.setSpan(AbsoluteSizeSpan((run.getDouble("size")*U).roundToInt()),start,value.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (run.optBoolean("underline")) value.setSpan(UnderlineSpan(), start, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (run.optBoolean("strike")) value.setSpan(StrikethroughSpan(), start, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val script = when (run.optString("script")) {
+                    "sup" -> SuperscriptSpan()
+                    "sub" -> SubscriptSpan()
+                    else -> null
+                }
+                if (script != null) {
+                    value.setSpan(RelativeSizeSpan(.75f), start, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    value.setSpan(script, start, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
             }
         }
-        return StaticLayout.Builder.obtain(value,0,value.length,textPaint,max(1,width.toInt()))
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(true).setLineSpacing(3f*U,1f)
+        val alignment = block.optString("alignment")
+        return StaticLayout.Builder.obtain(value, 0, value.length, textPaint, max(1, width.toInt()))
+            .setAlignment(when (alignment) {
+                "center" -> Layout.Alignment.ALIGN_CENTER
+                "end" -> Layout.Alignment.ALIGN_OPPOSITE
+                else -> Layout.Alignment.ALIGN_NORMAL
+            })
+            .setJustificationMode(if (alignment == "justify") Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE)
+            .setIncludePad(true).setLineSpacing(3f*U,1f)
             .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
     }
 

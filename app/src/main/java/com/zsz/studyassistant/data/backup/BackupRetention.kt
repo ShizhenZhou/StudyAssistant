@@ -81,7 +81,7 @@ object BackupRetention {
         val targets = sets.filter { it.id != newSetId }.sortedWith(compareByDescending<Set> { it.at }.thenBy { it.id }).drop(AutoBackup.KEEP - 1)
         remove(context, tree, targets, check)
     }
-    private val summaryReads = BackupSummaryReads<List<Any?>, FolderSummary>()
+    private val summaryReads = InFlightReads<List<Any?>, FolderSummary>()
 
     /** Read-only UI/scheduling observations can share an in-flight scan, never a finished one.
      * Workers, retention and import deliberately use the fresh scan API below.

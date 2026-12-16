@@ -108,7 +108,8 @@ internal fun protectedMessageIndices(items: List<ChatItem>): Set<Int> = buildSet
 
 /** Optional presentation metadata. content still contains the complete legacy/API text. */
 @Serializable
-data class QuotedFollowUp(val text: String, val question: String, val anchor: QuoteAnchor? = null)
+data class QuotedFollowUp(val text: String, val question: String, val anchor: QuoteAnchor? = null,
+                          val inputFormat: com.zsz.studyassistant.data.InputFormat? = null)
 
 @Serializable
 data class QuoteAnchor(val messageKey: String, val scope: String, val start: Int, val end: Int,
@@ -2476,7 +2477,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun sendFollowUp(text: String, images: List<ByteArray> = emptyList(), quotedText: String? = null,
                      quoteAnchor: QuoteAnchor? = null, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
                      excludedDocumentHashes: Set<String> = emptySet(),
-                     format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat()): Boolean {
+                     format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat(),
+                     quoteFormat: com.zsz.studyassistant.data.InputFormat? = null): Boolean {
         if (busy || dataBusy || !solveInputDraft.editable) return false
         if(streamInterrupted) { error=com.zsz.studyassistant.ui.stringsFor(uiLang)["draft.resolveFirst"]; return false }
         if (text.isBlank() && images.isEmpty() && documents.isEmpty()) return false
@@ -2495,7 +2497,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val strings = com.zsz.studyassistant.ui.stringsFor(uiLang)
                 strings["solve.quoteTitle"] + ":\n" + quote + "\n\n" + strings["solve.quoteQuestion"] + ":\n" + text
             } ?: text
-            addItem("user", content, encoded, quote = quotedText?.takeIf { it.isNotBlank() }?.let { QuotedFollowUp(it, text, quoteAnchor) },
+            val quote = quotedText?.takeIf { it.isNotBlank() }?.let {
+                QuotedFollowUp(it, text, quoteAnchor, quoteFormat?.bounded(it.length))
+            }
+            addItem("user", content, encoded, quote = quote,
                  documents = documents, excludedDocumentHashes = excluded.sorted(), inputFormat = format.bounded(text.length))
             val model = if (isPhoto || gradeMode || images.isNotEmpty()) StudyAssistant.MODEL_VISION else StudyAssistant.MODEL_TEXT
             runCall(model, onDone = { reply ->

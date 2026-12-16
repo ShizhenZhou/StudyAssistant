@@ -46,7 +46,21 @@
   }
   async function blocks(root, inherited) {
     var result = [], runs = [], style = inherited || {};
-    function flush() { if (runs.some(function(r){return r.image || r.text.trim();})) result.push({kind:'text',runs:runs}); runs=[]; }
+    function alignmentOf(node) {
+      if (node.matches('.align-center')) return 'center';
+      if (node.matches('.align-end')) return 'end';
+      if (node.matches('.align-justify')) return 'justify';
+      return '';
+    }
+    var alignment = alignmentOf(root);
+    function flush() {
+      if (runs.some(function(r){return r.image || r.text.trim();})) {
+        var block = {kind:'text',runs:runs};
+        if (alignment) block.alignment = alignment;
+        result.push(block);
+      }
+      runs=[];
+    }
     async function visit(node, s) {
       if (node.nodeType===3) {
         var t=node.textContent; characters+=t.length;
@@ -89,13 +103,19 @@
       }
       var heading=/^H[1-6]$/.test(node.tagName), separate=heading || ['DIV','P','PRE','FIGURE','FIGCAPTION','DETAILS'].includes(node.tagName);
       if(separate) flush();
+      var previousAlignment = alignment;
+      if (separate) alignment = alignmentOf(node) || alignment;
       var next=Object.assign({},s);
       if(heading||node.tagName==='STRONG'||node.tagName==='B') next.bold=true;
       if(heading) next.size=15;
       if(node.tagName==='EM'||node.tagName==='I') next.italic=true;
       if(node.tagName==='CODE'||node.tagName==='PRE') next.mono=true;
+      if(node.tagName==='U') next.underline=true;
+      if(node.tagName==='S'||node.tagName==='DEL'||node.tagName==='STRIKE') next.strike=true;
+      if(node.tagName==='SUP') next.script='sup';
+      if(node.tagName==='SUB') next.script='sub';
       for(var child of node.childNodes) await visit(child,next);
-      if(separate) flush();
+      if(separate) {flush();alignment=previousAlignment;}
     }
     for(var child of root.childNodes) await visit(child,style);
     flush();return result;

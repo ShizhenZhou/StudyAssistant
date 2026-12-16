@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import com.zsz.studyassistant.data.InputFormat
 
 /** 一条对话消息（用于气泡渲染）；images 为 base64 编码的附图列表 */
 @kotlinx.serialization.Serializable
@@ -38,7 +39,8 @@ data class ChatMsg(val role: String, val content: String, val images: List<Strin
     val showImagesInline: Boolean = false,
     @kotlinx.serialization.Transient val regenerateLabel: String? = null,
     val renderMarkdown: Boolean = role == "assistant",
-    val inputFormat: com.zsz.studyassistant.data.InputFormat? = null,
+    val inputFormat: InputFormat? = null,
+    val quoteInputFormat: InputFormat? = null,
     @kotlinx.serialization.Transient val continuationLabel: String? = null) {
     internal fun sourceText(scope: String): String? = when (scope) {
         "body" -> content
@@ -53,6 +55,12 @@ data class ChatMsg(val role: String, val content: String, val images: List<Strin
         }
     }
     internal fun sourceHash(scope: String): String? = hashes[scope]
+    internal fun sourceInputFormat(scope: String): InputFormat? = when (scope) {
+        "body" -> if (renderMarkdown) null else inputFormat ?: InputFormat()
+        "thinking" -> InputFormat()
+        "quote" -> quoteInputFormat
+        else -> null
+    }
 }
 
 /**
@@ -305,7 +313,10 @@ fun ConversationWebView(
                             val anchor = message.messageKey?.takeIf { start >= 0 && end > start }?.let {
                                 com.zsz.studyassistant.QuoteAnchor(it, scope, start, end, hash, selected.optBoolean("visualMath"))
                             }
-                            callback?.invoke(QuoteSelection(text, anchor))
+                            val format = message.sourceText(scope)?.let {
+                                message.sourceInputFormat(scope)?.forQuote(it, text, start, end)
+                            }
+                            callback?.invoke(QuoteSelection(text, anchor, format))
                         }
                     }
                     onQuote = { idx, text, source, selected -> dispatchSelection(idx, text, source, selected, currentOnQuote) }
@@ -570,16 +581,18 @@ private class ResetOnFocusWebView(context: android.content.Context) : Conversati
     }
 }
 
+private fun InputFormat.toRenderJson(length: Int) =
+    JSONObject().put("alignment", alignment.name).put("spans", JSONArray().apply {
+        bounded(length).spans.forEach { put(JSONObject().put("start", it.start).put("end", it.end).put("style", it.style.name)) }
+    })
+
 internal fun buildMessagesJson(messages: List<ChatMsg>, revisions: List<String>? = null): String = JSONArray().apply {
     messages.forEachIndexed { index, m ->
         put(JSONObject().put("role", m.role).put("content", m.content).put("images", JSONArray(m.images))
             .put("renderMarkdown", m.renderMarkdown)
             .put("continuationLabel", m.continuationLabel)
-            .put("inputFormat", m.inputFormat?.bounded(m.content.length)?.let { format ->
-                JSONObject().put("alignment", format.alignment.name).put("spans", JSONArray().apply {
-                    format.spans.forEach { put(JSONObject().put("start", it.start).put("end", it.end).put("style", it.style.name)) }
-                })
-            })
+            .put("inputFormat", m.inputFormat?.toRenderJson(m.content.length))
+            .put("quoteInputFormat", m.quoteInputFormat?.toRenderJson(m.quotedText.orEmpty().length))
             .put("showImagesInline", m.showImagesInline)
             .put("renderRevision", revisions?.get(index))
             .put("thinking", m.thinking ?: JSONObject.NULL).put("thinkingOpen", m.thinkingOpen)

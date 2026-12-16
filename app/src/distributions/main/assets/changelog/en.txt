@@ -1,3 +1,8 @@
+v0.7.7.2
+· Quotes retain the source text and explicit formatting. Plain underscores remain visible.
+· PDF exports preserve alignment, underline, strikethrough, superscript, and subscript.
+· Overlapping update checks share their requests, and release download verification can fall back to GitHub CLI.
+
 v0.7.7.1
 · Format initial questions and follow-ups with alignment, bold, italic, underline, strikethrough, superscript, and subscript. Preview changes as you type.
 · Your messages preserve literal underscores and other characters and apply only the formatting you select. Fixed message text being mistaken for the Continue generating action.

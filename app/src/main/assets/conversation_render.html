@@ -620,7 +620,8 @@ function msgKey(m){
   // ★ 思考流必须进 key：否则思考增长时 content 不变 → key 不变 → 增量渲染跳过该气泡 → 思考块整段不刷新
   return (m.messageKey||'') + '|' + JSON.stringify(m.quoteAnchor||null) + '|' + m.role + '|' + (m.content||'') + '|' + (m.quotedText||'') + '|' + imgs + '|' + imageKey
        + '|' + JSON.stringify(m.documents||[]) + '|' + JSON.stringify(m.sources||[]) + '|' + (m.sourcesLabel||'') + '|' + (m.thinking||'') + '|' + (m.thinkingOpen?1:0) + '|' + (m.thinkingDone?1:0)
-       + '|' + (m.regenerateLabel||'') + '|' + m.renderMarkdown + '|' + JSON.stringify(m.inputFormat||null) + '|' + (m.continuationLabel||'');
+       + '|' + (m.regenerateLabel||'') + '|' + m.renderMarkdown + '|' + JSON.stringify(m.inputFormat||null)
+       + '|' + JSON.stringify(m.quoteInputFormat||null) + '|' + (m.continuationLabel||'');
 }
 // Reconcile against a fresh parse, rather than guessing where a streamed Markdown block is final.
 // Equal subtrees keep their DOM, selection and formula scroll position. Only changed leaves are edited.
@@ -681,7 +682,15 @@ function reconcileMessageNode(current, next){
    append(text.length);
    return result.join('');
  }
- function bubbleHtml(m, idx){
+function inputAlignmentClass(format){
+  switch(format && format.alignment){
+    case 'CENTER': return ' align-center';
+    case 'END': return ' align-end';
+    case 'JUSTIFY': return ' align-justify';
+    default: return '';
+  }
+}
+function bubbleHtml(m, idx){
   var cls = (m.role==='assistant') ? 'assistant' : 'user';
   var locked = !!lockedSet[idx];              // 题干 / AI 首条回复：多选时不可选、不可删
   var isSel = !locked && !!selectedSet[idx];
@@ -703,16 +712,17 @@ function reconcileMessageNode(current, next){
       ('<details class="origimg"><summary>📷 ' + esc(TL().viewImages) + '</summary>' + imgs + '</details>');
   }
   var text = m.content || '';
-   var contLabel = typeof m.continuationLabel === 'string' ? m.continuationLabel : null;
-   var markdown = m.renderMarkdown === true || (m.renderMarkdown !== false && cls === 'assistant');
-   var alignments = {CENTER:' align-center',END:' align-end',JUSTIFY:' align-justify'};
-   var alignment = m.inputFormat && m.inputFormat.alignment;
-   var alignmentClass = !markdown && Object.prototype.hasOwnProperty.call(alignments,alignment) ? alignments[alignment] : '';
-   var bodyClass = markdown ? 'message-text' : 'message-text literal-input'+alignmentClass;
+  var contLabel = typeof m.continuationLabel === 'string' ? m.continuationLabel : null;
+  var markdown = m.renderMarkdown === true || (m.renderMarkdown !== false && cls === 'assistant');
+  var alignmentClass = markdown ? '' : inputAlignmentClass(m.inputFormat);
+  var bodyClass = markdown ? 'message-text' : 'message-text literal-input'+alignmentClass;
   // 内容为空（例如只有原图的题目气泡）时不渲染正文，避免多出一个空行
-   var body = text.length ? '<div class="'+bodyClass+'">'+(markdown ? renderMath(text) : literalInputHtml(text,m.inputFormat))+'</div>' : '';
+  var body = text.length ? '<div class="'+bodyClass+'">'+(markdown ? renderMath(text) : literalInputHtml(text,m.inputFormat))+'</div>' : '';
   if(m.role === 'user' && m.quotedText){
-    body = '<div class="quoted-text">'+renderMath(m.quotedText)+'</div>' + body;
+    var quoteFormat = m.quoteInputFormat;
+    var quoteClass = quoteFormat ? ' literal-input'+inputAlignmentClass(quoteFormat) : '';
+    var quoteHtml = quoteFormat ? literalInputHtml(m.quotedText,quoteFormat) : renderMath(m.quotedText);
+    body = '<div class="quoted-text'+quoteClass+'">'+quoteHtml+'</div>' + body;
   }
   var actions = '';
   if(cls === 'assistant' && window.Android && Android.regenerateAnswer){

@@ -673,10 +673,15 @@ object UpdateChecker {
         }
     }
 
+    private val releaseReads = InFlightReads<Pair<String?, UpdateTransport.Config>, AvailableReleases?>()
+
     suspend fun fetchAvailable(context: Context? = null): AvailableReleases? = withContext(Dispatchers.IO) {
-        val config = context?.let(UpdateTransport::load) ?: UpdateTransport.Config()
-        fetchAvailable(context, BuildConfig.DISTRIBUTION, Build.VERSION.SDK_INT, config) {
-            UpdateHttpCache.client(context, it)
+        val app = context?.applicationContext
+        val config = app?.let(UpdateTransport::load) ?: UpdateTransport.Config()
+        releaseReads.read(app?.applicationInfo?.dataDir to config) {
+            fetchAvailable(app, BuildConfig.DISTRIBUTION, Build.VERSION.SDK_INT, config) {
+                UpdateHttpCache.client(app, it)
+            }
         }
     }
 

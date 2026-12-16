@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.7.1_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.1_Compat)
+- **Android 9–15** · [호환 버전 v0.7.7.2_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.2_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,13 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.7.2
+
+- 인용할 때 원문과 지정한 서식을 유지하며 일반 밑줄 문자는 그대로 표시됩니다.
+- PDF 내보내기에서 정렬, 밑줄, 취소선, 위 첨자와 아래 첨자를 유지합니다.
+- 동시 업데이트 확인 요청을 공유하고 릴리스 다운로드 검증에 GitHub CLI 대체 경로를 추가했습니다.
+- 📌 `versionCode` **159**.
 
 ### v0.7.7.1
 
