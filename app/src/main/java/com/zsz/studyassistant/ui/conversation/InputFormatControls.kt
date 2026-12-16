@@ -1,17 +1,26 @@
 package com.zsz.studyassistant.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -26,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.zsz.studyassistant.data.InputAlignment
 import com.zsz.studyassistant.data.InputFormat
 import com.zsz.studyassistant.data.InputTextStyle
@@ -76,41 +86,99 @@ internal fun inputVisualTransformation(format: InputFormat): VisualTransformatio
 @Composable
 internal fun InputFormatControls(draft: SolveInputDraft, enabled: Boolean) {
     val s = LocalStrings.current
+    val palette = MaterialTheme.colorScheme
+    val toggleColors = IconButtonDefaults.iconToggleButtonColors(
+        contentColor = palette.onSurfaceVariant,
+        checkedContainerColor = palette.primaryContainer,
+        checkedContentColor = palette.onPrimaryContainer
+    )
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             val styles = listOf(
                 Triple(InputTextStyle.BOLD, "B", "inputFormat.bold"),
                 Triple(InputTextStyle.ITALIC, "I", "inputFormat.italic"),
                 Triple(InputTextStyle.UNDERLINE, "U", "inputFormat.underline"),
                 Triple(InputTextStyle.STRIKE, "S", "inputFormat.strike"),
-                Triple(InputTextStyle.SUPERSCRIPT, "x²", "inputFormat.super"),
-                Triple(InputTextStyle.SUBSCRIPT, "x₂", "inputFormat.sub")
+                Triple(InputTextStyle.SUPERSCRIPT, "T¹", "inputFormat.super"),
+                Triple(InputTextStyle.SUBSCRIPT, "T₁", "inputFormat.sub")
             )
             val selected = draft.selectedStyles
             for ((style, label, key) in styles) {
                 val description = s[key]
-                FilterChip(selected = style in selected, onClick = { draft.toggleStyle(style) }, enabled = enabled,
-                    modifier = Modifier.semantics { contentDescription = description },
-                    label = { Text(label,
+                IconToggleButton(checked = style in selected, onCheckedChange = { draft.toggleStyle(style) },
+                    enabled = enabled, colors = toggleColors,
+                    modifier = Modifier.semantics { contentDescription = description }) {
+                    Text(
+                        label,
+                        modifier = Modifier.clearAndSetSemantics {},
+                        fontSize = 20.sp,
                         fontWeight = if (style == InputTextStyle.BOLD) FontWeight.Bold else null,
                         fontStyle = if (style == InputTextStyle.ITALIC) FontStyle.Italic else null,
                         textDecoration = when (style) {
                             InputTextStyle.UNDERLINE -> TextDecoration.Underline
                             InputTextStyle.STRIKE -> TextDecoration.LineThrough
                             else -> null
-                        }) })
-            }
-            TextButton(onClick = draft::clearFormat, enabled = enabled) { Text(s["inputFormat.clear"]) }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val alignments = listOf(InputAlignment.START to "inputFormat.left", InputAlignment.CENTER to "inputFormat.center",
-                InputAlignment.END to "inputFormat.right", InputAlignment.JUSTIFY to "inputFormat.justify")
-            for ((alignment, key) in alignments) {
-                FilterChip(selected = draft.format.alignment == alignment, onClick = { draft.align(alignment) },
-                    enabled = enabled, label = { Text(s[key]) })
+                        }
+                    )
+                }
             }
         }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                val alignments = listOf(InputAlignment.START to "inputFormat.left", InputAlignment.CENTER to "inputFormat.center",
+                    InputAlignment.END to "inputFormat.right", InputAlignment.JUSTIFY to "inputFormat.justify")
+                for ((alignment, key) in alignments) {
+                    val description = s[key]
+                    IconToggleButton(checked = draft.format.alignment == alignment,
+                        onCheckedChange = { draft.align(alignment) }, enabled = enabled, colors = toggleColors,
+                        modifier = Modifier.semantics { contentDescription = description }) {
+                        InputAlignmentIcon(alignment)
+                    }
+                }
+            }
+            val clearDescription = s["inputFormat.clear"]
+            IconButton(onClick = draft::clearFormat, enabled = enabled,
+                colors = IconButtonDefaults.iconButtonColors(contentColor = palette.onSurfaceVariant),
+                modifier = Modifier.semantics { contentDescription = clearDescription }) {
+                ClearInputFormatIcon()
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputAlignmentIcon(alignment: InputAlignment) {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val edge = size.width * .14f
+        val fullLine = size.width - 2 * edge
+        repeat(4) { row ->
+            val length = if (row % 2 == 0 || alignment == InputAlignment.JUSTIFY) fullLine else fullLine * .68f
+            val x = when (alignment) {
+                InputAlignment.CENTER -> (size.width - length) / 2
+                InputAlignment.END -> size.width - edge - length
+                else -> edge
+            }
+            val y = size.height * (.24f + row * .17f)
+            drawLine(color, Offset(x, y), Offset(x + length, y), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun ClearInputFormatIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val unit = size.width / 24f
+        fun line(x1: Int, y1: Int, x2: Int, y2: Int) {
+            drawLine(color, Offset(x1 * unit, y1 * unit), Offset(x2 * unit, y2 * unit),
+                strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        }
+        line(4, 5, 19, 5)
+        line(12, 5, 12, 14)
+        line(8, 19, 12, 19)
+        line(4, 9, 20, 20)
     }
 }
