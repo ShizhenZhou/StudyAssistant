@@ -99,6 +99,20 @@ class CloseoutSafetyTest {
         assertEquals(listOf("q","a","followup"),regenerationBase(original).map { it.content })
         assertEquals("old answer",original.last().content)
     }
+    @Test fun editingLastSentMessageKeepsItsPositionAndDropsOnlyItsOldReply() {
+        val initial = ChatItem(0, "question", "question", messageKey = "initial")
+        val answer = ChatItem(1, "assistant", "answer")
+        val user = ChatItem(2, "user", "follow-up", messageKey = "last")
+        val original = listOf(initial, answer, user, ChatItem(3, "assistant", "old reply"))
+        val revision = user.copy(content = "edited", images = listOf("attachment"),
+            inputFormat = InputFormat(InputAlignment.CENTER))
+        assertEquals(listOf(initial, answer, revision), replaceLastSentMessage(original, revision))
+        assertNull(replaceLastSentMessage(original, initial.copy(content = "stale edit")))
+        assertNull(replaceLastSentMessage(original, revision.copy(id = 99)))
+        assertEquals(listOf(initial.copy(content = "revised question")),
+            replaceLastSentMessage(listOf(initial, answer), initial.copy(content = "revised question")))
+        assertEquals("old reply", original.last().content)
+    }
     @Test fun draftRoundtripPreservesRequestAndPartialWithoutPromotingItToAnswer() {
         val value=ConversationDraft(QuestionIdentity.create(10000),10000,UUID.randomUUID().toString(),"fixture","followup","text","q",false,true,false,true,null,emptyList(),listOf(ChatItem(0,"assistant","old")),emptyList(),raw="partial")
         val encoded = ConversationDraftCodec.encode(value)

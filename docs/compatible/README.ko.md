@@ -13,31 +13,37 @@
 사진·텍스트 질문, AI 풀이, 오답 노트와 복습을 위한 개인용 Android 학습 앱입니다. 계정 시스템이나 개발자 서버는 없습니다.
 zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 
-> 호환 버전은 **Android 9–15(API 28–35)** 용입니다. 현재 버전은 v0.7.7.2_Compat(versionCode 159)입니다. v0.6.7.9에서 처음 업데이트할 때는 전체 APK를 수동 설치해야 하며, 이후에는 호환 버전의 업데이트만 받습니다. 메인 브랜치는 Android 16+를 지원하고 GitHub Latest도 메인용으로 유지합니다.
+> 호환 버전은 **Android 9–15(API 28–35)** 용입니다. 현재 버전은 v0.7.8_Compat(versionCode 160)입니다. v0.6.7.9에서 처음 업데이트할 때는 전체 APK를 수동 설치해야 하며, 이후에는 호환 버전의 업데이트만 받습니다. 메인 브랜치는 Android 16+를 지원하고 GitHub Latest도 메인용으로 유지합니다.
 
 [Study Assistant · README](../readme/README.ko.md)
 
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.7.2_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.2_Compat)
+- **Android 9–15** · [호환 버전 v0.7.8_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8_Compat)
 
 [전체 릴리스](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 버전 기록
 
 
+### v0.7.8_Compat
+
+- ✏️ 마지막으로 보낸 문답 메시지를 길게 눌러 편집할 수 있습니다. 다시 보내면 원래 메시지를 바꾸고 답변을 새로 생성합니다.
+- ⌨️ 전송하면 키보드와 열린 도구가 닫힙니다. 더 많은 기능과 입력 서식 막대의 높이를 줄였습니다.
+- 📌 `versionCode` **160**.
+
 ### v0.7.7.2_Compat
 
-- 인용할 때 원문과 지정한 서식을 유지하며 일반 밑줄 문자는 그대로 표시됩니다.
-- PDF 내보내기에서 정렬, 밑줄, 취소선, 위 첨자와 아래 첨자를 유지합니다.
-- 동시 업데이트 확인 요청을 공유하고 릴리스 다운로드 검증에 GitHub CLI 대체 경로를 추가했습니다.
+- 💬 인용할 때 원문과 지정한 서식을 유지하며 일반 밑줄 문자는 그대로 표시됩니다.
+- 📄 PDF 내보내기에서 정렬, 밑줄, 취소선, 위 첨자와 아래 첨자를 유지합니다.
+- 🔄 동시 업데이트 확인 요청을 공유하고 릴리스 다운로드 검증에 GitHub CLI 대체 경로를 추가했습니다.
 - 📌 `versionCode` **159**.
 
 ### v0.7.7.1_Compat
 
-- 첫 질문과 후속 질문에 정렬, 굵게, 기울임, 밑줄, 취소선, 위 첨자, 아래 첨자를 적용하고 입력 중에 미리 볼 수 있습니다.
-- 사용자 메시지의 밑줄 문자 등은 원문대로 표시되며 선택한 서식만 적용됩니다. 본문이 ‘계속 생성’ 버튼으로 잘못 표시되는 문제를 수정했습니다.
+- ✍️ 첫 질문과 후속 질문에 정렬, 굵게, 기울임, 밑줄, 취소선, 위 첨자, 아래 첨자를 적용하고 입력 중에 미리 볼 수 있습니다.
+- 💬 사용자 메시지의 밑줄 문자 등은 원문대로 표시되며 선택한 서식만 적용됩니다. 본문이 ‘계속 생성’ 버튼으로 잘못 표시되는 문제를 수정했습니다.
 - 📌 `versionCode` **158**.
 
 ### v0.7.7_Compat

@@ -26,6 +26,18 @@ internal class SolveInputDraft(val storageKey: String? = null) {
     val text: String get() = editorValue.text
     var format by mutableStateOf(InputFormat())
         private set
+    fun loadSentMessage(item: com.zsz.studyassistant.ChatItem, imageBytes: List<ByteArray>) {
+        val original = item.quote?.question ?: item.content
+        editorValue = TextFieldValue(original, TextRange(original.length))
+        format = item.inputFormat?.bounded(original.length) ?: InputFormat()
+        quote = item.quote?.let { QuoteSelection(it.text, it.anchor, it.inputFormat) }
+        documents = item.documents
+        excludedDocumentHashes = item.excludedDocumentHashes.toSet()
+        val uris = imageBytes.indices.map { Uri.parse("studyassistant-edit://$id/$it") }
+        images.putAll(uris.zip(imageBytes))
+        attachments = uris
+        restoreIme = true
+    }
     private var typingStyles by mutableStateOf<Set<InputTextStyle>?>(null)
     val selectedStyles: Set<InputTextStyle> get() = editorValue.selection.let {
         if (it.collapsed) typingStyles ?: format.stylesAt(it.min, it.max) else format.stylesAt(it.min, it.max)

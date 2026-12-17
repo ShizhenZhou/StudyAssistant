@@ -140,6 +140,15 @@ fun SolveScreen(
     val s = LocalStrings.current
     val feedback = LocalAppFeedback.current
     val draft = vm.solveInputDraft
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var expandedTools by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    fun closeComposer() {
+        draft.restoreIme = false
+        focus.clearFocus(force = true)
+        keyboard?.hide()
+        expandedTools = null
+    }
     val inputEnabled = draft.editable && !vm.dataBusy && !vm.preparingInputImages
     var inputDiscardConfirm by remember(draft) { mutableStateOf(false) }
     var pendingGallery by remember(draft) { mutableStateOf<ImageGallery?>(null) }
@@ -195,7 +204,7 @@ fun SolveScreen(
         }
     }
     fun pickImages() {
-        if (!inputEnabled || vm.busy || importingAttachments || draft.attachments.size >= 3) return
+        if (!inputEnabled || vm.busy || importingAttachments || vm.editMessageImagesLocked || draft.attachments.size >= 3) return
         draft.awaitingPicker = true
         imagePicker.launch(imagePickRequest(maxItems = 3))
     }
@@ -376,8 +385,9 @@ fun SolveScreen(
     }
     val visibleKeys = remember(mappedMessages) { mappedMessages.map { it.messageKey } }
     var editMode by remember(draft, visibleKeys, virtualTailIndex) { mutableStateOf(false) }
+    var messageActionsKey by remember(draft, visibleKeys) { mutableStateOf<String?>(null) }
     fun canRegenerateLastAnswer(messageKey: String): Boolean {
-        if (vm.reviewMode || vm.gradeMode || editMode || switching ||
+        if (vm.reviewMode || vm.gradeMode || editMode || vm.editingSentMessage || switching ||
             vm.busy || vm.dataBusy || vm.streamingText != null || vm.streamInterrupted ||
             vm.initialAnswerPending
         ) return false
@@ -394,6 +404,28 @@ fun SolveScreen(
     var matchIndex by remember(activeMatch) { mutableIntStateOf(0) }
     var matchCount by remember(activeMatch) { mutableIntStateOf(0) }
     var selectedIndices by remember(draft, visibleKeys, virtualTailIndex) { mutableStateOf<Set<Int>>(emptySet()) }
+    messageActionsKey?.let { key ->
+        AlertDialog(
+            onDismissRequest = { messageActionsKey = null },
+            title = { Text(s["solve.messageActions"]) },
+            confirmButton = {
+                TextButton(enabled = vm.canEditSentMessage(key), onClick = {
+                    messageActionsKey = null
+                    inputScope.launch { vm.editSentMessage(key) }
+                }) { Text(s["solve.edit"]) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    messageActionsKey = null
+                    val index = visibleKeys.indexOf(key)
+                    if (index >= 0) {
+                        selectedIndices = setOf(index)
+                        editMode = true
+                    }
+                }) { Text(s["solve.selectMessages"]) }
+            }
+        )
+    }
     fun isSelectableIndexOf(idx: Int): Boolean =
         sourceIndices.getOrNull(idx)?.let { !vm.chatItems[it].answerPending } == true || (virtualTailIndex >= 0 && idx == virtualTailIndex)
 
@@ -451,7 +483,9 @@ fun SolveScreen(
             canPickDocument = !vm.busy && !vm.dataBusy && !importingAttachments,
             canExport = !vm.busy && allExportMessages.isNotEmpty(),
             draft = draft,
-            canFormat = inputEnabled
+            canFormat = inputEnabled,
+            expanded = expandedTools,
+            onExpandedChange = { expandedTools = it }
         )
     }
     val documentAttachments: @Composable () -> Unit = {
@@ -964,8 +998,8 @@ fun SolveScreen(
                             Button(
                                 onClick = {
                                     val requestImages = draft.attachments.mapNotNull(draft.images::get)
-                                    vm.solveDirect(draft.requestText(vm.uiLang), requestImages, documents = draft.documents,
-                                        format = draft.requestFormat())
+                                    if (vm.solveDirect(draft.requestText(vm.uiLang), requestImages, documents = draft.documents,
+                                            format = draft.requestFormat())) closeComposer()
                                 },
                                 enabled = !vm.dataBusy && !importingAttachments &&
                                     (draft.text.isNotBlank() || selectedImages.isNotEmpty() || draft.documents.isNotEmpty()),
@@ -1019,7 +1053,7 @@ fun SolveScreen(
                             }.orEmpty()
                             pdfSource.find(selection.text, documents)
                         } else null,
-                        onQuoteText = if (inputEnabled && sessionMode != SessionMode.REVIEW && !vm.busy && !editMode) { selection ->
+                        onQuoteText = if (inputEnabled && sessionMode != SessionMode.REVIEW && !vm.busy && !editMode && !vm.editingSentMessage) { selection ->
                             draft.quote = selection
                             quoteFocusSignal++
                         } else null,
@@ -1027,17 +1061,13 @@ fun SolveScreen(
                         // Real question/answer bubbles may be selected; pending placeholders cannot.
                         onLongPressMessage = { idx ->
                             // 允许的条目：chatItems 里的 + （中止后的）虚拟尾气泡（见 isSelectableIndexOf）
-                            if (!editMode && sessionMode != SessionMode.REVIEW && !vm.busy && isSelectableIndexOf(idx)) {
-                                if (idx in lockedIndices) {
-                                    if (!editMode) {
-                                        editMode = true
-                                        selectedIndices = emptySet()
-                                    }
-                                } else if (editMode) {
-                                    selectedIndices = if (selectedIndices.contains(idx)) selectedIndices - idx else selectedIndices + idx
+                            if (!editMode && !vm.editingSentMessage && sessionMode != SessionMode.REVIEW && !vm.busy && isSelectableIndexOf(idx)) {
+                                val key = visibleKeys.getOrNull(idx)
+                                if (key != null && vm.canEditSentMessage(key)) {
+                                    messageActionsKey = key
                                 } else {
                                     editMode = true
-                                    selectedIndices = setOf(idx)
+                                    selectedIndices = if (idx in lockedIndices) emptySet() else setOf(idx)
                                 }
                             }
                         },
@@ -1213,6 +1243,16 @@ fun SolveScreen(
             } else if (vm.chatItems.isNotEmpty() || vm.busy) {
                 // 输入栏（与同类题页共用组件：附图 + 公式键盘 + 图库 + 发送）
                 // ★ 生成中也显示：否则拍题后到首字出现之前，整条输入栏会被"答案生成中…"顶掉
+                if (vm.editingSentMessage) Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(s["solve.editingSentMessage"], Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !importingAttachments, onClick = {
+                        closeComposer()
+                        vm.cancelSentMessageEdit()
+                    }) { Text(s["common.cancel"]) }
+                }
                 ConversationContextControls(vm.chatItems, draft,
                     enabled = !vm.busy && !vm.dataBusy && !importingAttachments)
                 ConversationInputBar(
@@ -1223,9 +1263,9 @@ fun SolveScreen(
                     onPickImages = ::pickImages,
                     onSend = {
                         val requestImages = draft.attachments.mapNotNull(draft.images::get)
-                        vm.sendFollowUp(draft.requestText(vm.uiLang), requestImages, draft.quote?.text, draft.quote?.anchor,
-                            documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes,
-                            format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat)
+                        if (vm.sendFollowUp(draft.requestText(vm.uiLang), requestImages, draft.quote?.text, draft.quote?.anchor,
+                                documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes,
+                                format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat)) closeComposer()
                     },
                     busy = vm.busy || vm.dataBusy || importingAttachments,
                     hint = s["solve.followUpHint"],
@@ -1236,6 +1276,7 @@ fun SolveScreen(
                     quoteFocusSignal = quoteFocusSignal,
                     draft = draft,
                     editorEnabled = inputEnabled,
+                    canChangeImages = !vm.editMessageImagesLocked,
                     hasDocuments = draft.documents.isNotEmpty(),
                     attachments = documentAttachments,
                     tools = moreTools

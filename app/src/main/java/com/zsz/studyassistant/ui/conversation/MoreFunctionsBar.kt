@@ -27,19 +27,19 @@ internal fun MoreFunctionsBar(
     canExport: Boolean,
     draft: SolveInputDraft,
     canFormat: Boolean,
+    expanded: String?,
+    onExpandedChange: (String?) -> Unit,
     onBookmarks: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var formulaOpen by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (key in listOf("tools.more", "inputFormat.title")) {
                 val open = expanded == key
-                Surface(onClick = { expanded = if (open) null else key }, shape = RoundedCornerShape(6.dp),
+                Surface(onClick = { onExpandedChange(if (open) null else key) }, shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (open) 0.9f else 0.55f),
-                    modifier = Modifier.weight(1f).height(32.dp)) {
+                    modifier = Modifier.weight(1f).height(28.dp)) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (open) "▾" else "▸", fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.width(4.dp))
@@ -50,6 +50,7 @@ internal fun MoreFunctionsBar(
         }
         if (expanded == "inputFormat.title") InputFormatControls(draft, canFormat)
         if (expanded == "tools.more") {
+            var formulaOpen by remember { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

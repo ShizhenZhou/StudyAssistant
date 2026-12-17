@@ -56,6 +56,8 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
     androidx.compose.runtime.DisposableEffect(vm) { onDispose { vm.abortSimilar() } }
     val context = androidx.compose.ui.platform.LocalContext.current
     val s = LocalStrings.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val sessionId = vm.similarIdentity
     var input by remember(sessionId) { mutableStateOf("") }
     // 多选（长按进入）：与原消息界面就地操作
@@ -345,6 +347,8 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
                         val images = selectedImages
                         if (sessionId == vm.similarIdentity) {
                             vm.sendSimilar(text, images, onAccepted = {
+                                focus.clearFocus(force = true)
+                                keyboard?.hide()
                                 if (input == text) input = ""
                                 selectedImages = selectedImages.filterNot { it in images }
                             }, onFailure = { feedback.show(it) })

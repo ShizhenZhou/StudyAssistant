@@ -77,6 +77,7 @@ internal fun ConversationInputBar(
     quoteFocusSignal: Int = 0,
     draft: SolveInputDraft? = null,
     editorEnabled: Boolean = true,
+    canChangeImages: Boolean = true,
     hasDocuments: Boolean = false,
     attachments: @Composable () -> Unit = {},
     tools: (@Composable () -> Unit)? = null
@@ -131,7 +132,7 @@ internal fun ConversationInputBar(
                                     contentScale = ContentScale.Crop
                                 )
                             }
-                            Box(
+                            if (canChangeImages) Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
                                     .size(22.dp)
@@ -153,7 +154,7 @@ internal fun ConversationInputBar(
             // 图库选图（最多 3 张，附在消息里）
             Surface(
                 onClick = onPickImages,
-                enabled = !busy && images.size < 3,
+                    enabled = !busy && canChangeImages && images.size < 3,
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.size(44.dp).semantics { contentDescription = addImageLabel }

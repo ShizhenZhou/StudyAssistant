@@ -16,7 +16,7 @@ Developed by zsz with assistance from DeepSeek and GPT.
 ## Download the APK
 
 - **Android 16+** · [Download the latest stable release](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [Download the compatible release (v0.7.7.2_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.7.2_Compat)
+- **Android 9–15** · [Download the compatible release (v0.7.8_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8_Compat)
 - [Compatibility notes and history](../compatible/README.en.md)
 
 This entry is shared by both distributions. The technical details and history below describe mainline; see the compatibility notes above for its platform range and separate history.
@@ -63,17 +63,23 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 ## Version history
 
 
+### v0.7.8
+
+- ✏️ Press and hold your latest Q&A message to edit it. Resending replaces the message and generates a fresh answer.
+- ⌨️ Sending dismisses the keyboard and collapses the tools. The More and Input format bars take up less height.
+- 📌 `versionCode` **160**.
+
 ### v0.7.7.2
 
-- Quotes retain the source text and explicit formatting. Plain underscores remain visible.
-- PDF exports preserve alignment, underline, strikethrough, superscript, and subscript.
-- Overlapping update checks share their requests, and release download verification can fall back to GitHub CLI.
+- 💬 Quotes retain the source text and explicit formatting. Plain underscores remain visible.
+- 📄 PDF exports preserve alignment, underline, strikethrough, superscript, and subscript.
+- 🔄 Overlapping update checks share their requests, and release download verification can fall back to GitHub CLI.
 - 📌 `versionCode` **159**.
 
 ### v0.7.7.1
 
-- Format initial questions and follow-ups with alignment, bold, italic, underline, strikethrough, superscript, and subscript. Preview changes as you type.
-- Your messages preserve literal underscores and other characters and apply only the formatting you select. Fixed message text being mistaken for the Continue generating action.
+- ✍️ Format initial questions and follow-ups with alignment, bold, italic, underline, strikethrough, superscript, and subscript. Preview changes as you type.
+- 💬 Your messages preserve literal underscores and other characters and apply only the formatting you select. Fixed message text being mistaken for the Continue generating action.
 - 📌 `versionCode` **158**.
 
 ### v0.7.7

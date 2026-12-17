@@ -1,11 +1,15 @@
+v0.7.8_Compat
+· ✏️ Press and hold your latest Q&A message to edit it. Resending replaces the message and generates a fresh answer.
+· ⌨️ Sending dismisses the keyboard and collapses the tools. The More and Input format bars take up less height.
+
 v0.7.7.2_Compat
-· Quotes retain the source text and explicit formatting. Plain underscores remain visible.
-· PDF exports preserve alignment, underline, strikethrough, superscript, and subscript.
-· Overlapping update checks share their requests, and release download verification can fall back to GitHub CLI.
+· 💬 Quotes retain the source text and explicit formatting. Plain underscores remain visible.
+· 📄 PDF exports preserve alignment, underline, strikethrough, superscript, and subscript.
+· 🔄 Overlapping update checks share their requests, and release download verification can fall back to GitHub CLI.
 
 v0.7.7.1_Compat
-· Format initial questions and follow-ups with alignment, bold, italic, underline, strikethrough, superscript, and subscript. Preview changes as you type.
-· Your messages preserve literal underscores and other characters and apply only the formatting you select. Fixed message text being mistaken for the Continue generating action.
+· ✍️ Format initial questions and follow-ups with alignment, bold, italic, underline, strikethrough, superscript, and subscript. Preview changes as you type.
+· 💬 Your messages preserve literal underscores and other characters and apply only the formatting you select. Fixed message text being mistaken for the Continue generating action.
 
 v0.7.7_Compat
 · 💬 The chat footer shows when requests are sent, waiting, reasoning, searching the web, reading pages, or generating the answer.

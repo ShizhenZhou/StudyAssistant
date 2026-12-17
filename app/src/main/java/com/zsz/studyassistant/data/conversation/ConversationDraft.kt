@@ -191,3 +191,16 @@ fun regenerationBase(items: List<ChatItem>): List<ChatItem> {
     val lastQuestion=items.indexOfLast { it.role=="question" || it.role=="user" }
     return if(lastQuestion<0) items else items.take(lastQuestion+1)
 }
+
+internal fun lastSentMessageIndex(items: List<ChatItem>, key: String): Int? {
+    val index = items.indexOfLast { it.role != "assistant" }
+    val item = items.getOrNull(index) ?: return null
+    return index.takeIf { item.messageKey == key && item.role in setOf("question", "user") }
+}
+
+internal fun replaceLastSentMessage(items: List<ChatItem>, replacement: ChatItem): List<ChatItem>? {
+    val index = replacement.messageKey?.let { lastSentMessageIndex(items, it) } ?: return null
+    val original = items[index]
+    if (original.role != replacement.role || original.id != replacement.id) return null
+    return items.take(index) + replacement
+}
