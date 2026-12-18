@@ -16,7 +16,7 @@
 ## 下載 APK
 
 - **Android 16+** · [下載最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下載相容版本 v0.7.8_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8_Compat)
+- **Android 9–15** · [下載相容版本 v0.7.8.1_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.1_Compat)
 - [兼容版說明與更新記錄](../compatible/README.zh-TW.md)
 
 本文是兩發行線共用入口；下方技術參數及歷史記錄以主線為準。相容版的系統範圍和獨立更新彙總見上方說明。
@@ -62,6 +62,12 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM ·
 
 ## 版本記錄
 
+
+### v0.7.8.1
+
+- 💬 長按末條提問氣泡開啟浮動選單，可編輯或多選；選取文字時也可直接編輯整條訊息。
+- 🛠️ 修正編輯時的草稿誤刪、錯題續答恢復衝突、移除圖片後的 OCR 文字殘留和附件重複計數。
+- 📌 `versionCode` **161**.
 
 ### v0.7.8
 

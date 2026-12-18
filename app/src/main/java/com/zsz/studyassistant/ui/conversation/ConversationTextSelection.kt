@@ -62,7 +62,7 @@ internal fun conversationQuoteFormats(items: List<ChatItem>, modelTranscribedQue
     return formats
 }
 
-/** Keep Chromium's selection handles and standard actions; add one app-owned action. */
+/** Keep Chromium's selection handles and expose actions for the selected message. */
 internal open class ConversationTextSelection(context: Context) : WebView(context) {
     var bookmarkLabel: String = ""
     var bookmarkEnabled = false
@@ -74,6 +74,22 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
     var selectionHint: String = ""
     var quoteEnabled: Boolean = false
     var onQuote: (Int, String, String, JSONObject) -> Unit = { _, _, _, _ -> }
+    var editLabel: String = ""
+    var editableMessageKey: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            activeSelectionMode?.invalidate()
+        }
+    var onEditMessage: (String) -> Unit = {}
+    private var activeSelectionMode: ActionMode? = null
+    private var selectedMessageKey = ""
+
+    fun updateSelectedMessage(key: String) {
+        if (selectedMessageKey == key) return
+        selectedMessageKey = key
+        activeSelectionMode?.invalidate()
+    }
 
     override fun startActionMode(callback: ActionMode.Callback): ActionMode? =
         super.startActionMode(wrap(callback))
@@ -91,8 +107,13 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
                 // Keep system actions intact; OEM assist actions may still take the first slot.
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_WITH_TEXT)
             }
+            val edit = menu.findItem(EDIT_ID) ?: menu.add(Menu.NONE, EDIT_ID, 1, editLabel).apply {
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_WITH_TEXT)
+            }
+            edit.title = editLabel
+            edit.isVisible = editableMessageKey == selectedMessageKey
             listOf(Triple(BOOKMARK_ID, bookmarkLabel, bookmarkEnabled), Triple(FIND_PDF_ID, findPdfLabel, findPdfEnabled)).forEach { (id, label, enabled) ->
-                val extra = menu.findItem(id) ?: menu.add(Menu.NONE, id, 1, label).apply { setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM) }
+                val extra = menu.findItem(id) ?: menu.add(Menu.NONE, id, 2, label).apply { setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM) }
                 extra.title = label
                 extra.isVisible = enabled
             }
@@ -102,7 +123,13 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
 
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             if (!delegate.onCreateActionMode(mode, menu)) return false
+            activeSelectionMode = mode
             updateMenu(menu)
+            evaluateJavascript("window.dshSelectedMessageKey ? window.dshSelectedMessageKey() : null;") { result ->
+                if (activeSelectionMode === mode) {
+                    updateSelectedMessage(runCatching { org.json.JSONTokener(result).nextValue() as? String }.getOrNull().orEmpty())
+                }
+            }
             return true
         }
 
@@ -120,19 +147,27 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
                 }
                 return true
             }
-            if (item.itemId !in setOf(QUOTE_ID, BOOKMARK_ID, FIND_PDF_ID, android.R.id.copy)) {
+            if (item.itemId !in setOf(QUOTE_ID, EDIT_ID, BOOKMARK_ID, FIND_PDF_ID, android.R.id.copy)) {
                 return delegate.onActionItemClicked(mode, item)
             }
             val bookmarking = item.itemId == BOOKMARK_ID
             val findingPdf = item.itemId == FIND_PDF_ID
             val quoting = item.itemId == QUOTE_ID
+            val editing = item.itemId == EDIT_ID
             if ((bookmarking && !bookmarkEnabled) || (findingPdf && !findPdfEnabled)) return true
             if (quoting && !quoteEnabled) return true
             // Read before finishing ActionMode: finishing first collapses Chromium's selection.
             evaluateJavascript("window.dshSelectedText ? window.dshSelectedText() : null;") { result ->
                 val selected = runCatching { JSONObject(result) }.getOrNull()
                 val text = selected?.optString("text").orEmpty()
-                if (text.isNotBlank()) {
+                if (editing) {
+                    val key = selected?.optString("messageKey").orEmpty()
+                    if (activeSelectionMode === mode && text.isNotBlank() && key == editableMessageKey) {
+                        mode.finish()
+                        evaluateJavascript("window.getSelection().removeAllRanges();", null)
+                        onEditMessage(key)
+                    }
+                } else if (text.isNotBlank()) {
                     if (bookmarking || findingPdf) {
                         if (bookmarking && bookmarkEnabled) onBookmark(selected!!.optInt("idx", -1), text, selected.optString("source"), selected)
                         if (findingPdf && findPdfEnabled) onFindPdf(selected!!.optInt("idx", -1), text, selected.optString("source"), selected)
@@ -152,7 +187,13 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
             return true
         }
 
-        override fun onDestroyActionMode(mode: ActionMode) = delegate.onDestroyActionMode(mode)
+        override fun onDestroyActionMode(mode: ActionMode) {
+            if (activeSelectionMode === mode) {
+                activeSelectionMode = null
+                selectedMessageKey = ""
+            }
+            delegate.onDestroyActionMode(mode)
+        }
 
         override fun onGetContentRect(mode: ActionMode, view: View, outRect: Rect) {
             if (delegate is ActionMode.Callback2) delegate.onGetContentRect(mode, view, outRect)
@@ -162,6 +203,7 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
 
     private companion object {
         val QUOTE_ID = View.generateViewId()
+        val EDIT_ID = View.generateViewId()
         val BOOKMARK_ID = View.generateViewId()
         val FIND_PDF_ID = View.generateViewId()
     }

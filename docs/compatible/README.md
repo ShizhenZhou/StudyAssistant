@@ -13,19 +13,25 @@
 个人自用安卓学习工具，用于拍照/图文提问、AI 解答、错题整理与复习，无账号体系或自有服务器。
 由 zsz 开发，DeepSeek 与 GPT 辅助编写。
 
-> 兼容版面向 **Android 9–15（API 28–35）**，当前版本为 v0.7.8_Compat（versionCode 160）。首次从 v0.6.7.9 升级需手动安装完整兼容包；之后只接收兼容版更新。主线继续支持 Android 16+，GitHub Latest 保留给主线。
+> 兼容版面向 **Android 9–15（API 28–35）**，当前版本为 v0.7.8.1_Compat（versionCode 161）。首次从 v0.6.7.9 升级需手动安装完整兼容包；之后只接收兼容版更新。主线继续支持 Android 16+，GitHub Latest 保留给主线。
 
 [Study Assistant · README](../../README.md)
 
 ## 下载 APK
 
 - **Android 16+** · [下载最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下载兼容版 v0.7.8_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8_Compat)
+- **Android 9–15** · [下载兼容版 v0.7.8.1_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.1_Compat)
 
 [全部历史版本](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 版本记录
 
+
+### v0.7.8.1_Compat
+
+- 💬 长按末条提问气泡打开浮动菜单，可编辑或多选；选中文字时也可直接编辑整条消息。
+- 🛠️ 修复编辑时的草稿误删、错题续答恢复冲突、移除图片后的 OCR 文字残留和附件重复计数。
+- 📌 `versionCode` **161**.
 
 ### v0.7.8_Compat
 

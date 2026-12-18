@@ -100,9 +100,11 @@ class CloseoutSafetyTest {
         assertEquals("old answer",original.last().content)
     }
     @Test fun editingLastSentMessageKeepsItsPositionAndDropsOnlyItsOldReply() {
-        val initial = ChatItem(0, "question", "question", messageKey = "initial")
+        val earlierDoc = ConversationDocument("a".repeat(64), "earlier.pdf", 10)
+        val editedDoc = ConversationDocument("b".repeat(64), "edited.pdf", 20)
+        val initial = ChatItem(0, "question", "question", messageKey = "initial", documents = listOf(earlierDoc))
         val answer = ChatItem(1, "assistant", "answer")
-        val user = ChatItem(2, "user", "follow-up", messageKey = "last")
+        val user = ChatItem(2, "user", "follow-up", messageKey = "last", documents = listOf(editedDoc))
         val original = listOf(initial, answer, user, ChatItem(3, "assistant", "old reply"))
         val revision = user.copy(content = "edited", images = listOf("attachment"),
             inputFormat = InputFormat(InputAlignment.CENTER))
@@ -112,6 +114,17 @@ class CloseoutSafetyTest {
         assertEquals(listOf(initial.copy(content = "revised question")),
             replaceLastSentMessage(listOf(initial, answer), initial.copy(content = "revised question")))
         assertEquals("old reply", original.last().content)
+        assertEquals(listOf(earlierDoc, editedDoc), conversationRequestDocuments(original, null))
+        assertEquals(listOf(earlierDoc), conversationRequestDocuments(original, "last"))
+    }
+    @Test fun legacyMessageOcrSplitsImageCorrectionsWithoutChangingTheAuthoredText() {
+        val authored = "Solve x_1.\n\nKeep this paragraph."
+        val body = authored + "\n\nCorrected text for image 2:\nsecond image\n\nmore OCR"
+        val labels = { number: Int -> setOf("Corrected text for image $number:", "第 ${number} 张图片的校对文字：") }
+        assertEquals(EditableMessageText(authored, listOf(null, "second image\n\nmore OCR")), splitLegacyMessageOcr(body, 2, labels))
+        assertEquals(EditableMessageText(authored), splitLegacyMessageOcr(authored, 2, labels))
+        val ambiguous = body + "\n\nCorrected text for image 2:\na duplicate number"
+        assertEquals(EditableMessageText(ambiguous), splitLegacyMessageOcr(ambiguous, 2, labels))
     }
     @Test fun draftRoundtripPreservesRequestAndPartialWithoutPromotingItToAnswer() {
         val value=ConversationDraft(QuestionIdentity.create(10000),10000,UUID.randomUUID().toString(),"fixture","followup","text","q",false,true,false,true,null,emptyList(),listOf(ChatItem(0,"assistant","old")),emptyList(),raw="partial")

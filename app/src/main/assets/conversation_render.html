@@ -46,6 +46,13 @@
     color:var(--answer-accent,var(--fg));font:inherit;font-size:calc(13px * var(--k));overflow-wrap:anywhere;cursor:pointer;}
   .regenerate-answer:active{background:var(--bubble-ai-border);}
   .answer-actions:empty,body.selmode .answer-actions{display:none;}
+  .message-actions-menu{position:fixed;z-index:5;display:flex;padding:2px 4px;max-width:calc(100vw - 16px);
+    border-radius:999px;background:#fff;color:var(--fg);border:1px solid var(--msg-border);
+    box-shadow:0 3px 12px #0003;user-select:none;}
+  body.dark .message-actions-menu{background:#35353c;}
+  .message-actions-menu button{min-height:44px;min-width:0;padding:4px 14px;border:0;border-radius:999px;
+    background:transparent;color:inherit;font:inherit;font-size:calc(14px * var(--k));}
+  .message-actions-menu button:active{background:var(--bubble-ai-border);}
   .quoted-text{position:relative;background:var(--quote-bg);color:var(--quote-fg);
     border-radius:8px;padding:24px 20px 22px;margin:2px 0 10px;overflow-wrap:anywhere;}
   .quoted-text::before,.quoted-text::after{position:absolute;color:var(--quote-mark);
@@ -488,14 +495,69 @@ window.dshSelectedText = function(){
   return {idx:idx, messageKey:source.messageKey || '', text:text, visualMath:excerpt.partial, source:source.content || '', scope:scope, start:offsets.start, end:offsets.end,
     sourceHash:(source.hashes || {})[scope] || ''};
 };
+window.dshSelectedMessageKey = function(){
+  var selection = selectionInMessage();
+  var source = selection && messageSources[Number(selection.bubble.dataset.idx)];
+  return source && source.messageKey || '';
+};
+var notifiedSelectionKey = '';
 document.addEventListener('selectionchange', function(){
   var selected = window.getSelection();
   if(selected && !selected.isCollapsed){
     window.dshNoFollow();
+    hideMessageActions();
     if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}
   }
+  var key = window.dshSelectedMessageKey();
+  if(key !== notifiedSelectionKey){
+    notifiedSelectionKey = key;
+    if(window.Android && Android.selectionMessageChanged) Android.selectionMessageChanged(key);
+  }
 });
-// Long-press only the non-text part of a bubble to enter message multi-select.
+var messageActionsMenu = null;
+function hideMessageActions(){
+  if(!messageActionsMenu) return;
+  messageActionsMenu.remove();messageActionsMenu=null;
+  if(window.Android && Android.sentMessageMenuChanged) Android.sentMessageMenuChanged(false);
+}
+window.dshShowMessageActions = function(idx, key, editLabel, selectLabel){
+  var bubble = document.querySelector('.bubble[data-idx="'+idx+'"]');
+  if(!bubble || selectionMode || !messageSources[idx] || messageSources[idx].messageKey !== key ||
+      selectionInMessage() || !window.Android || !Android.sentMessageAction) return;
+  hideMessageActions();
+  var box = bubble.getBoundingClientRect();
+  if(box.bottom <= 0 || box.top >= window.innerHeight) return;
+  var menu = document.createElement('div');
+  menu.className = 'message-actions-menu';
+  [[editLabel, true], [selectLabel, false]].forEach(function(action){
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = action[0];
+    button.onclick = function(event){
+      event.stopPropagation();
+      hideMessageActions();
+      Android.sentMessageAction(key, action[1]);
+    };
+    menu.appendChild(button);
+  });
+  document.body.appendChild(menu);
+  messageActionsMenu = menu;
+  if(Android.sentMessageMenuChanged) Android.sentMessageMenuChanged(true);
+  var edge = 8, gap = 6;
+  var above = box.top - gap - menu.offsetHeight;
+  var below = box.bottom + gap;
+  var y = above >= edge ? above : below;
+  var x = (box.left + box.right - menu.offsetWidth) / 2;
+  menu.style.left = Math.max(edge, Math.min(x, window.innerWidth - edge - menu.offsetWidth)) + 'px';
+  menu.style.top = Math.max(edge, Math.min(y, window.innerHeight - edge - menu.offsetHeight)) + 'px';
+};
+document.addEventListener('pointerdown', function(event){
+  if(messageActionsMenu && !messageActionsMenu.contains(event.target)) hideMessageActions();
+}, true);
+window.addEventListener('scroll', hideMessageActions, {passive:true});
+window.addEventListener('resize', hideMessageActions);
+document.addEventListener('keydown', function(event){if(event.key === 'Escape') hideMessageActions();});
+// Long-press on bubble padding opens message actions; Chromium handles actual text.
 var lpTimer = null, lpMoved = false, lpIdx = -1, lpT0 = 0;
 document.addEventListener('touchstart', function(e){
   var el = e.target, bubble = (el && el.closest) ? el.closest('.bubble') : null;
@@ -542,6 +604,7 @@ document.addEventListener('touchcancel', function(){
  * 覆盖三处：① 长按进多选的定时器 ② 思考块点击候选 ③ 自动跟随的 touching 标记。
  */
 window.dshResetGestures = function(){
+  hideMessageActions();
   if(lpTimer){ clearTimeout(lpTimer); lpTimer = null; }
   lpIdx = -1; lpMoved = true; lpT0 = 0;
   try{ thinkTouch = null; }catch(e){}
@@ -967,6 +1030,7 @@ function patchMessages(prefix, tail, sel, labels, dark, scale, thinkPref, accent
   renderMessages(messageSources.slice(0, prefix).concat(tail), sel, labels, dark, scale, thinkPref, accent);
 }
 function renderMessages(arr, sel, labels, dark, scale, thinkPref, accent){
+  hideMessageActions();
   var previousSources = messageSources;
   messageSources = arr;
   if(dark !== undefined) document.body.classList.toggle('dark', !!dark);

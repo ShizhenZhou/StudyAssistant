@@ -385,7 +385,8 @@ fun SolveScreen(
     }
     val visibleKeys = remember(mappedMessages) { mappedMessages.map { it.messageKey } }
     var editMode by remember(draft, visibleKeys, virtualTailIndex) { mutableStateOf(false) }
-    var messageActionsKey by remember(draft, visibleKeys) { mutableStateOf<String?>(null) }
+    val editableSentKey = vm.chatItems.lastOrNull { it.role != "assistant" }?.messageKey
+        ?.takeIf { !editMode && it in visibleKeys && vm.canEditSentMessage(it) }
     fun canRegenerateLastAnswer(messageKey: String): Boolean {
         if (vm.reviewMode || vm.gradeMode || editMode || vm.editingSentMessage || switching ||
             vm.busy || vm.dataBusy || vm.streamingText != null || vm.streamInterrupted ||
@@ -404,28 +405,6 @@ fun SolveScreen(
     var matchIndex by remember(activeMatch) { mutableIntStateOf(0) }
     var matchCount by remember(activeMatch) { mutableIntStateOf(0) }
     var selectedIndices by remember(draft, visibleKeys, virtualTailIndex) { mutableStateOf<Set<Int>>(emptySet()) }
-    messageActionsKey?.let { key ->
-        AlertDialog(
-            onDismissRequest = { messageActionsKey = null },
-            title = { Text(s["solve.messageActions"]) },
-            confirmButton = {
-                TextButton(enabled = vm.canEditSentMessage(key), onClick = {
-                    messageActionsKey = null
-                    inputScope.launch { vm.editSentMessage(key) }
-                }) { Text(s["solve.edit"]) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    messageActionsKey = null
-                    val index = visibleKeys.indexOf(key)
-                    if (index >= 0) {
-                        selectedIndices = setOf(index)
-                        editMode = true
-                    }
-                }) { Text(s["solve.selectMessages"]) }
-            }
-        )
-    }
     fun isSelectableIndexOf(idx: Int): Boolean =
         sourceIndices.getOrNull(idx)?.let { !vm.chatItems[it].answerPending } == true || (virtualTailIndex >= 0 && idx == virtualTailIndex)
 
@@ -499,7 +478,7 @@ fun SolveScreen(
             Text(s[notice], style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             if (!draft.restoring) Row(Modifier.padding(horizontal = 12.dp)) {
-                TextButton(onClick = vm::retryInputDraft) { Text(s["update.retry"]) }
+                TextButton(onClick = { vm.retryInputDraft(draft) }) { Text(s["update.retry"]) }
                 TextButton(onClick = { inputDiscardConfirm = true }) { Text(s["inputDraft.discard"]) }
             }
         }
@@ -513,7 +492,7 @@ fun SolveScreen(
     }
     if (inputDiscardConfirm) AlertDialog(onDismissRequest = { inputDiscardConfirm = false },
         title = { Text(s["inputDraft.discard"]) }, text = { Text(s["inputDraft.discardConfirm"]) },
-        confirmButton = { TextButton(onClick = { inputDiscardConfirm = false; vm.discardInputDraft() }) { Text(s["inputDraft.discard"]) } },
+        confirmButton = { TextButton(onClick = { inputDiscardConfirm = false; vm.discardInputDraft(draft) }) { Text(s["inputDraft.discard"]) } },
         dismissButton = { TextButton(onClick = { inputDiscardConfirm = false }) { Text(s["common.cancel"]) } })
     draft.documentSelection?.takeIf { inputEnabled }?.let { document ->
         DocumentSelectionDialog(document, onDismiss = { draft.documentSelection = null }, onConfirm = { selected ->
@@ -998,8 +977,8 @@ fun SolveScreen(
                             Button(
                                 onClick = {
                                     val requestImages = draft.attachments.mapNotNull(draft.images::get)
-                                    if (vm.solveDirect(draft.requestText(vm.uiLang), requestImages, documents = draft.documents,
-                                            format = draft.requestFormat())) closeComposer()
+                                    if (vm.solveDirect(draft.text.trim(), requestImages, documents = draft.documents,
+                                            format = draft.requestFormat(), ocrCorrections = draft.imageCorrections())) closeComposer()
                                 },
                                 enabled = !vm.dataBusy && !importingAttachments &&
                                     (draft.text.isNotBlank() || selectedImages.isNotEmpty() || draft.documents.isNotEmpty()),
@@ -1059,16 +1038,13 @@ fun SolveScreen(
                         } else null,
                         // 长按气泡 → 进入多选并选中该条（多选态下长按无效：只允许单次点击选择，JS 侧已拦截，这里再兜一层）
                         // Real question/answer bubbles may be selected; pending placeholders cannot.
+                        editableSentMessageKey = editableSentKey,
+                        onEditSentMessage = { key -> inputScope.launch { vm.editSentMessage(key) } },
                         onLongPressMessage = { idx ->
                             // 允许的条目：chatItems 里的 + （中止后的）虚拟尾气泡（见 isSelectableIndexOf）
                             if (!editMode && !vm.editingSentMessage && sessionMode != SessionMode.REVIEW && !vm.busy && isSelectableIndexOf(idx)) {
-                                val key = visibleKeys.getOrNull(idx)
-                                if (key != null && vm.canEditSentMessage(key)) {
-                                    messageActionsKey = key
-                                } else {
-                                    editMode = true
-                                    selectedIndices = if (idx in lockedIndices) emptySet() else setOf(idx)
-                                }
+                                editMode = true
+                                selectedIndices = if (idx in lockedIndices) emptySet() else setOf(idx)
                             }
                         },
                         // 多选态：气泡右上角圆圈 + 选中红框；点气泡切换选中
@@ -1253,7 +1229,7 @@ fun SolveScreen(
                         vm.cancelSentMessageEdit()
                     }) { Text(s["common.cancel"]) }
                 }
-                ConversationContextControls(vm.chatItems, draft,
+                ConversationContextControls(vm.chatItems, draft, replacingKey = vm.editingSentMessageKey,
                     enabled = !vm.busy && !vm.dataBusy && !importingAttachments)
                 ConversationInputBar(
                     value = draft.text,
@@ -1263,9 +1239,10 @@ fun SolveScreen(
                     onPickImages = ::pickImages,
                     onSend = {
                         val requestImages = draft.attachments.mapNotNull(draft.images::get)
-                        if (vm.sendFollowUp(draft.requestText(vm.uiLang), requestImages, draft.quote?.text, draft.quote?.anchor,
+                        if (vm.sendFollowUp(draft.text.trim(), requestImages, draft.quote?.text, draft.quote?.anchor,
                                 documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes,
-                                format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat)) closeComposer()
+                                format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat,
+                                ocrCorrections = draft.imageCorrections())) closeComposer()
                     },
                     busy = vm.busy || vm.dataBusy || importingAttachments,
                     hint = s["solve.followUpHint"],

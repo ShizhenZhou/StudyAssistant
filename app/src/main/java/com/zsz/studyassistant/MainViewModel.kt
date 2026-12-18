@@ -92,7 +92,8 @@ data class ChatItem(val id: Long, val role: String, val content: String, val ima
                     val excludedDocumentHashes: List<String> = emptyList(),
                     val promptInventory: com.zsz.studyassistant.data.PromptInventory? = null,
                     val bookmarks: List<ConversationBookmark> = emptyList(),
-                    val inputFormat: com.zsz.studyassistant.data.InputFormat? = null)
+                    val inputFormat: com.zsz.studyassistant.data.InputFormat? = null,
+                    val sentInput: com.zsz.studyassistant.data.SentInputMetadata? = null)
 
 internal fun withConversationTitle(items: List<ChatItem>, title: String?): List<ChatItem> {
     val label = com.zsz.studyassistant.data.normalizedConversationTitle(title) ?: return items
@@ -465,6 +466,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var sentMessageEdit by mutableStateOf<SentMessageEdit?>(null)
     internal val solveInputDraft get() = sentMessageEdit?.draft ?: ordinaryInputDraft
     internal val editingSentMessage get() = sentMessageEdit != null
+    internal val editingSentMessageKey get() = sentMessageEdit?.key
     internal val editMessageImagesLocked get() = savedQuestionId != null &&
         sentMessageEdit?.key?.let { key -> chatItems.any { it.messageKey == key && it.role == "question" } } == true
     private var inputDraftObserver: Job? = null
@@ -523,14 +525,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    internal fun retryInputDraft() {
-        val draft = ordinaryInputDraft
+    internal fun retryInputDraft(draft: com.zsz.studyassistant.ui.SolveInputDraft) {
+        if (draft !== solveInputDraft || draft !== ordinaryInputDraft) return
         if (draft.restoreFailed) draft.storageKey?.let(::bindInputDraft)
         else { inputDrafts.retry(); flushInputDraft() }
     }
     /** Called only by the confirmation dialog, never by failed restoration. */
-    internal fun discardInputDraft() {
-        val draft = ordinaryInputDraft
+    internal fun discardInputDraft(draft: com.zsz.studyassistant.ui.SolveInputDraft) {
+        if (draft !== solveInputDraft) return
+        if (draft !== ordinaryInputDraft) {
+            cancelSentMessageEdit()
+            return
+        }
         inputDraftRestore?.cancel(); inputDraftObserver?.cancel()
         draft.storageKey?.let { inputDrafts.clear(it, draft.id) }
         draft.clearInput(); draft.restoring = false; draft.restoreFailed = false; draft.saveFailed = false
@@ -658,7 +664,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             if (current()) { draftReturnOrigin=origin; draftSolveRequested=true }
                             return@launch
                         }
-                        error("Draft conflict")
+                        // An accepted message edit can reach the notebook before its generation
+                        // checkpoints the previous baseline. Require the exact new notebook base.
+                        check(com.zsz.studyassistant.data.ConversationDraftCodec.matchesNotebookBase(value, row)) { "Draft conflict" }
                     }
                 }
                 // Finish fallible reads before replacing the visible session.
@@ -985,8 +993,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (images.any { it.size > com.zsz.studyassistant.data.InputDraftStore.MAX_IMAGE_BYTES } ||
                         (owner.images.values.sumOf { it.size.toLong() } + images.sumOf { it.size.toLong() }) >
                         com.zsz.studyassistant.data.InputDraftStore.MAX_IMAGES_BYTES) {
-                        owner.saveFailed = true
-                        error = com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.failed"]
+                        error = com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.imageLimit"]
                         return@CaptureFlowController true
                     }
                     owner.images.putAll(batch.zip(images))
@@ -1014,6 +1021,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             strings.format("ocr.imageText", "n" to (index + 1).toString()) + "\n" + it
         } }.joinToString("\n\n")
     }
+
+    private fun sentInputText(text: String, corrections: List<String?>): String =
+        listOf(text, ocrCorrectionText(corrections)).filter(String::isNotEmpty).joinToString("\n\n")
 
     internal suspend fun importDocument(owner: com.zsz.studyassistant.ui.SolveInputDraft, uri: android.net.Uri): Boolean {
         if (solveInputDraft !== owner || !owner.editable || busy || dataBusy || owner.importingDocuments || owner.documents.size >= 20) return false
@@ -1574,7 +1584,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         quote: QuotedFollowUp? = null, gradePart: String? = null,
                         documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
                         excludedDocumentHashes: List<String> = emptyList(),
-                        inputFormat: com.zsz.studyassistant.data.InputFormat? = null) {
+                        inputFormat: com.zsz.studyassistant.data.InputFormat? = null,
+                        sentInput: com.zsz.studyassistant.data.SentInputMetadata? = null) {
         // 助手消息默认带上本轮思考（这样所有调用方都不用改，避免"正文一出思考就没了"）
         val th = thinking ?: if (role == "assistant") thinkingText?.takeIf { it.isNotBlank() } else null
         val suggestions = if (role == "assistant" && chatItems.none { it.role == "assistant" })
@@ -1582,7 +1593,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         chatItems = chatItems + ChatItem(chatItems.size.toLong(), role, content, images, th, quote,
             gradePart = gradePart, notebookSuggestions = suggestions,
             aiContext = if (role == "assistant") completedAiContext else null, documents = documents,
-            excludedDocumentHashes = excludedDocumentHashes, inputFormat = inputFormat)
+            excludedDocumentHashes = excludedDocumentHashes, inputFormat = inputFormat,
+            sentInput = sentInput)
     }
 
     fun notebookSaveSuggestions() = com.zsz.studyassistant.data.firstAnswerSuggestions(
@@ -2455,19 +2467,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 直接提问：文字 + 可选多张图，作为一条问题解答 */
     fun solveDirect(text: String, images: List<ByteArray>, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
-                    format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat()): Boolean {
+                    format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat(),
+                    ocrCorrections: List<String?> = emptyList()): Boolean {
         if (!solveInputDraft.editable) return false
         if (busy || dataBusy || (text.isBlank() && images.isEmpty() && documents.isEmpty())) return false
         if (documents.size > 20) { error = com.zsz.studyassistant.ui.stringsFor(uiLang)["document.tooMany"]; return false }
         val prompt = customPromptText(categoryId = null) ?: return false
         val acceptedInput = solveInputDraft.takeIf { it.storageKey == com.zsz.studyassistant.data.InputDraftStore.NEW_ASK }
+        val corrections = ocrCorrections.take(images.size).takeIf { it.any { text -> !text.isNullOrBlank() } }.orEmpty()
+        val sentText = sentInputText(text, corrections)
         return withEncodedImages(images) { encoded ->
             if (!prepareSession(photo = images.isNotEmpty(), ask = true)) return@withEncodedImages false
             questionFromPhoto = false
-            questionText = text
+            questionText = sentText
             directImages = images
             questionImages = encoded
-            addItem("question", text, encoded.ifEmpty { null }, documents = documents, inputFormat = format.bounded(text.length))
+            addItem("question", sentText, encoded.ifEmpty { null }, documents = documents, inputFormat = format.bounded(text.length),
+                sentInput = com.zsz.studyassistant.data.SentInputMetadata(text.length, corrections))
             recordSolveSession("ask", create = true)
             val model = if (images.isNotEmpty()) StudyAssistant.MODEL_VISION else StudyAssistant.MODEL_TEXT
             runCall(model, onDone = { reply ->
@@ -2508,8 +2524,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (binding !== sessionRecordBinding || !canEditSentMessage(key) ||
             chatItems.getOrNull(checkNotNull(lastEditableSentMessage(key))) !== source) return false
+        val originalImages = source.images.orEmpty()
+        // Reopened notebooks can merge/deduplicate images from older storage.
+        val imageSlots = if (originalImages.isEmpty() || originalImages == encoded) decoded.indices.toList()
+            else encoded.map(originalImages::indexOf)
         sentMessageEdit = SentMessageEdit(key, com.zsz.studyassistant.ui.SolveInputDraft().apply {
-            loadSentMessage(source, decoded)
+            loadSentMessage(source, decoded, imageSlots)
         })
         return true
     }
@@ -2523,7 +2543,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                      quoteAnchor: QuoteAnchor? = null, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
                      excludedDocumentHashes: Set<String> = emptySet(),
                      format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat(),
-                     quoteFormat: com.zsz.studyassistant.data.InputFormat? = null): Boolean {
+                     quoteFormat: com.zsz.studyassistant.data.InputFormat? = null,
+                     ocrCorrections: List<String?> = emptyList()): Boolean {
         if (busy || dataBusy || !solveInputDraft.editable) return false
         if (streamInterrupted && !editingSentMessage) {
             error = com.zsz.studyassistant.ui.stringsFor(uiLang)["draft.resolveFirst"]
@@ -2532,10 +2553,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (text.isBlank() && images.isEmpty() && documents.isEmpty()) return false
         val edit = sentMessageEdit
         val editIndex = if (edit == null) null else lastEditableSentMessage(edit.key) ?: return false
-        val previous = if (editIndex == null) chatItems else chatItems.take(editIndex)
         val original = editIndex?.let(chatItems::get)
         val initial = original?.role == "question"
-        val historicalDocuments = previous.filter { it.role == "question" || it.role == "user" }.flatMap { it.documents }
+        val historicalDocuments = com.zsz.studyassistant.data.conversationRequestDocuments(chatItems, edit?.key)
         val excluded = excludedDocumentHashes.intersect(historicalDocuments.map { it.sha256 }.toSet())
         if (historicalDocuments.count { it.sha256 !in excluded } + documents.size > 20) {
             error = com.zsz.studyassistant.ui.stringsFor(uiLang)["document.tooMany"]; return false
@@ -2543,6 +2563,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val prompt = customPromptText() ?: return false
         val acceptedInput = solveInputDraft
         val lockedImages = questionImages.takeIf { editMessageImagesLocked }
+        val corrections = ocrCorrections.take(images.size).takeIf { it.any { text -> !text.isNullOrBlank() } }.orEmpty()
+        val sentText = sentInputText(text, corrections)
+        val sentInput = com.zsz.studyassistant.data.SentInputMetadata(text.length, corrections)
         return withEncodedImages(if (lockedImages == null) images else emptyList()) { encoded ->
             if (edit != null && (sentMessageEdit !== edit || lastEditableSentMessage(edit.key) != editIndex ||
                     chatItems.getOrNull(checkNotNull(editIndex)) !== original)) return@withEncodedImages false
@@ -2550,26 +2573,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // notebook saves and backups all retain the same context without a format change.
             val content = quotedText?.takeIf { it.isNotBlank() }?.let { quote ->
                 val strings = com.zsz.studyassistant.ui.stringsFor(uiLang)
-                strings["solve.quoteTitle"] + ":\n" + quote + "\n\n" + strings["solve.quoteQuestion"] + ":\n" + text
-            } ?: text
+                strings["solve.quoteTitle"] + ":\n" + quote + "\n\n" + strings["solve.quoteQuestion"] + ":\n" + sentText
+            } ?: sentText
             val quote = quotedText?.takeIf { it.isNotBlank() }?.let {
-                QuotedFollowUp(it, text, quoteAnchor, quoteFormat?.bounded(it.length))
+                QuotedFollowUp(it, sentText, quoteAnchor, quoteFormat?.bounded(it.length))
             }
             val attachments = lockedImages ?: encoded
             val explicitFormat = format.bounded(text.length)
             if (original == null) {
                 addItem("user", content, encoded, quote = quote, documents = documents,
-                    excludedDocumentHashes = excluded.sorted(), inputFormat = explicitFormat)
+                    excludedDocumentHashes = excluded.sorted(), inputFormat = explicitFormat,
+                    sentInput = sentInput)
             } else {
-                val replacement = original.copy(content = if (initial) text else content,
+                val replacement = original.copy(content = if (initial) sentText else content,
                     images = attachments.ifEmpty { null }, quote = quote.takeUnless { initial }, documents = documents,
-                    excludedDocumentHashes = excluded.sorted(), inputFormat = explicitFormat)
+                    excludedDocumentHashes = excluded.sorted(), inputFormat = explicitFormat,
+                    sentInput = sentInput)
                 val revised = com.zsz.studyassistant.data.replaceLastSentMessage(chatItems, replacement)
                     ?: return@withEncodedImages false
                 if (streamInterrupted) discardInterrupted()
                 chatItems = revised
                 if (initial) {
-                    questionText = text
+                    questionText = sentText
                     questionFromPhoto = false
                     questionImages = attachments
                     directImages = images

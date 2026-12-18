@@ -93,6 +93,8 @@ fun ConversationWebView(
     onRegenerateLastAnswer: ((String) -> Unit)? = null,
     /** 长按某条消息气泡时回调（参数为界面消息下标）→ 用于进入多选界面 */
     onLongPressMessage: (Int) -> Unit = {},
+    editableSentMessageKey: String? = null,
+    onEditSentMessage: ((String) -> Unit)? = null,
     /** Available only where a follow-up composer can receive a selection. */
     onQuoteText: ((QuoteSelection) -> Unit)? = null,
     onBookmarkText: ((QuoteSelection) -> Unit)? = null,
@@ -148,6 +150,9 @@ fun ConversationWebView(
     val currentOnContinue by rememberUpdatedState(onContinue)
     val currentOnRegenerateLastAnswer by rememberUpdatedState(onRegenerateLastAnswer)
     val currentOnLongPress by rememberUpdatedState(onLongPressMessage)
+    val currentEditableSentKey by rememberUpdatedState(editableSentMessageKey)
+    val currentOnEditSentMessage by rememberUpdatedState(onEditSentMessage)
+    val currentMessageLabels by rememberUpdatedState(appLabelIcon(s["solve.edit"]).second to s["solve.selectMessages"])
     val currentOnQuote by rememberUpdatedState(onQuoteText)
     val currentOnBookmark by rememberUpdatedState(onBookmarkText)
     val currentMatch by rememberUpdatedState(notebookMatch)
@@ -166,6 +171,7 @@ fun ConversationWebView(
     val payload = remember { ConversationPayload(imageStore) }
     var imageGallery by remember { mutableStateOf<ImageGallery?>(null) }
     var diagramOpen by remember { mutableStateOf(false) }
+    var messageMenuOpen by remember { mutableStateOf(false) }
     var webRef by remember { mutableStateOf<WebView?>(null) }
     val bridgeHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -199,6 +205,9 @@ fun ConversationWebView(
             ",\"mediaPreview\":\"" + esc(mediaLabels.preview) + "\"}"
     }
 
+    BackHandler(enabled = messageMenuOpen) {
+        webRef?.evaluateJavascript("hideMessageActions();", null)
+    }
     BackHandler(enabled = diagramOpen) {
         webRef?.evaluateJavascript("window.dshCloseDiagram && window.dshCloseDiagram();", null)
         diagramOpen = false
@@ -294,6 +303,12 @@ fun ConversationWebView(
                     webRef = this
                     val bridgeView = this
                     quoteLabel = s["solve.quoteAction"]
+                    editLabel = currentMessageLabels.first
+                    editableMessageKey = editableSentMessageKey
+                    onEditMessage = { key ->
+                        if (webRef === bridgeView && !currentSelectionMode && key == currentEditableSentKey)
+                            currentOnEditSentMessage?.invoke(key)
+                    }
                     selectionHint = s["solve.quoteSelectionHint"]
                     quoteEnabled = onQuoteText != null && !selectionMode
                     bookmarkLabel = s["bookmark.action"]
@@ -397,7 +412,34 @@ fun ConversationWebView(
                         /** 长按消息气泡 → 进入原生多选（编辑）界面，并选中被长按的那条 */
                         @JavascriptInterface
                         fun longPressMessage(idx: Int) {
-                            bridgeHandler.post { if (webRef === bridgeView) currentOnLongPress(idx) }
+                            bridgeHandler.post {
+                                if (webRef !== bridgeView || currentSelectionMode) return@post
+                                val key = currentMessages.getOrNull(idx)?.messageKey
+                                if (key != null && key == currentEditableSentKey && currentOnEditSentMessage != null) {
+                                    val (edit, select) = currentMessageLabels
+                                    bridgeView.evaluateJavascript("dshShowMessageActions($idx,${JSONObject.quote(key)},${JSONObject.quote(edit)},${JSONObject.quote(select)});", null)
+                                } else currentOnLongPress(idx)
+                            }
+                        }
+
+                        @JavascriptInterface
+                        fun sentMessageAction(key: String, edit: Boolean) {
+                            bridgeHandler.post {
+                                if (webRef !== bridgeView || currentSelectionMode || key != currentEditableSentKey) return@post
+                                val idx = currentMessages.indexOfLast { it.messageKey == key }
+                                if (idx < 0) return@post
+                                if (edit) currentOnEditSentMessage?.invoke(key) else currentOnLongPress(idx)
+                            }
+                        }
+
+                        @JavascriptInterface
+                        fun sentMessageMenuChanged(open: Boolean) {
+                            bridgeHandler.post { if (webRef === bridgeView) messageMenuOpen = open }
+                        }
+
+                        @JavascriptInterface
+                        fun selectionMessageChanged(key: String) {
+                            bridgeHandler.post { if (webRef === bridgeView) bridgeView.updateSelectedMessage(key) }
                         }
 
                         /** 多选态下点击气泡 → 切换选中 */
@@ -434,6 +476,7 @@ fun ConversationWebView(
                             if (webRef === view) {
                                 webRef = null
                                 diagramOpen = false
+                                messageMenuOpen = false
                                 loaded = false
                                 payload.reset()
                                 bridgeHandler.removeCallbacksAndMessages(null)
@@ -458,6 +501,9 @@ fun ConversationWebView(
             update = { v ->
                 if (!v.released) {
                 v.quoteLabel = s["solve.quoteAction"]
+                v.editLabel = currentMessageLabels.first
+                if (loaded && v.editableMessageKey != editableSentMessageKey) v.evaluateJavascript("hideMessageActions();", null)
+                v.editableMessageKey = editableSentMessageKey
                 v.selectionHint = s["solve.quoteSelectionHint"]
                 v.quoteEnabled = onQuoteText != null && !selectionMode
                 v.bookmarkEnabled = onBookmarkText != null && !selectionMode
@@ -473,6 +519,7 @@ fun ConversationWebView(
             onRelease = { view ->
                 if (webRef === view) {
                     currentOnQuoteReturn(false)
+                    messageMenuOpen = false
                     webRef = null
                     loaded = false
                     payload.reset()
@@ -556,6 +603,8 @@ private class ResetOnFocusWebView(context: android.content.Context) : Conversati
         if (released) return
         released = true
         quoteEnabled = false
+        editableMessageKey = null
+        onEditMessage = {}
         onQuote = { _, _, _, _ -> }
         onBookmark = { _, _, _, _ -> }
         onFindPdf = { _, _, _, _ -> }

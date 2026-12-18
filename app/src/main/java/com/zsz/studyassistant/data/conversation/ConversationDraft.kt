@@ -29,13 +29,17 @@ object ConversationDraftCodec {
     private val json = Json { encodeDefaults=true; ignoreUnknownKeys=true }
     private val conversationJson = Json { ignoreUnknownKeys=true }
     /** A draft created before notebook save may attach only to its unchanged base/completed copy. */
-    internal fun matchesNotebook(value: ConversationDraft, row: Question): Boolean {
-        fun matches(chats: List<ChatItem>, text: String) = row.text == text &&
-            row.answer == chats.lastOrNull { it.role == "assistant" }?.content.orEmpty() &&
+    private fun matchesNotebookContent(row: Question, chats: List<ChatItem>, text: String) =
+        !row.deleted && row.text == text &&
+            row.answer == chats.lastOrNull { it.role == "assistant" && !it.answerPending }?.content.orEmpty() &&
             row.conversationJson == conversationJson.encodeToString(chats)
-        return !row.deleted && (matches(value.base, value.question) ||
-            value.completedChats?.let { matches(it, value.completedQuestion ?: value.question) } == true)
-    }
+
+    internal fun matchesNotebookBase(value: ConversationDraft, row: Question): Boolean =
+        matchesNotebookContent(row, value.base, value.question)
+
+    internal fun matchesNotebook(value: ConversationDraft, row: Question): Boolean =
+        matchesNotebookBase(value, row) ||
+            (value.completedChats?.let { matchesNotebookContent(row, it, value.completedQuestion ?: value.question) } == true)
     fun encode(value: ConversationDraft): String { validate(value); return json.encodeToString(value) }
     fun decode(text: String): ConversationDraft = json.decodeFromString<ConversationDraft>(text).also(::validate)
     internal fun decodeForFile(text: String, id: QuestionId) =
@@ -203,4 +207,9 @@ internal fun replaceLastSentMessage(items: List<ChatItem>, replacement: ChatItem
     val original = items[index]
     if (original.role != replacement.role || original.id != replacement.id) return null
     return items.take(index) + replacement
+}
+
+internal fun conversationRequestDocuments(items: List<ChatItem>, replacingKey: String?): List<ConversationDocument> {
+    val end = replacingKey?.let { lastSentMessageIndex(items, it) } ?: items.size
+    return items.take(end).filter { it.role == "question" || it.role == "user" }.flatMap { it.documents }
 }

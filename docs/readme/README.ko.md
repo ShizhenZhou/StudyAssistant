@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.8_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8_Compat)
+- **Android 9–15** · [호환 버전 v0.7.8.1_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.1_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,12 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.8.1
+
+- 💬 마지막 질문 말풍선을 길게 누르면 편집과 여러 메시지 선택 메뉴가 열립니다. 텍스트를 선택한 상태에서도 메시지 전체를 편집할 수 있습니다.
+- 🛠️ 편집 중 초안 삭제, 저장한 문제의 답변 복구 충돌, 이미지 삭제 후 남는 OCR 텍스트와 첨부 중복 집계를 수정했습니다.
+- 📌 `versionCode` **161**.
 
 ### v0.7.8
 

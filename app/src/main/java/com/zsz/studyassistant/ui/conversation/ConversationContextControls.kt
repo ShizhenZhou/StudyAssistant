@@ -11,15 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.zsz.studyassistant.ChatItem
+import com.zsz.studyassistant.data.conversationRequestDocuments
 
 /** Changes request attachments only. Message history and local originals remain intact. */
 @Composable
-internal fun ConversationContextControls(items: List<ChatItem>, draft: SolveInputDraft, enabled: Boolean) {
+internal fun ConversationContextControls(items: List<ChatItem>, draft: SolveInputDraft, replacingKey: String?, enabled: Boolean) {
     val s = LocalStrings.current
-    val historical = remember(items) {
-        items.firstOrNull { it.role == "question" }?.documents.orEmpty() +
-            items.filter { it.role == "user" }.flatMap { it.documents }
-    }
+    val historical = remember(items, replacingKey) { conversationRequestDocuments(items, replacingKey) }
     val choices = remember(historical) { historical.distinctBy { it.sha256 } }
     val selected = historical.filterNot { it.sha256 in draft.excludedDocumentHashes } + draft.documents
     val duplicate = selected.groupingBy { it.sha256 }.eachCount().values.any { it > 1 }

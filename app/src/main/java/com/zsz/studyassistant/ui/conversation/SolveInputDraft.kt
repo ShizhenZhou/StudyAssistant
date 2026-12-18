@@ -12,6 +12,8 @@ import com.zsz.studyassistant.data.InputFormat
 import com.zsz.studyassistant.data.InputTextStyle
 import com.zsz.studyassistant.data.inputTextEdit
 import com.zsz.studyassistant.data.opposite
+import com.zsz.studyassistant.data.EditableMessageText
+import com.zsz.studyassistant.data.splitLegacyMessageOcr
 import java.util.UUID
 
 /** Lives with one solve session across Activity recreation; image bytes never enter saved instance state. */
@@ -26,15 +28,26 @@ internal class SolveInputDraft(val storageKey: String? = null) {
     val text: String get() = editorValue.text
     var format by mutableStateOf(InputFormat())
         private set
-    fun loadSentMessage(item: com.zsz.studyassistant.ChatItem, imageBytes: List<ByteArray>) {
+    fun loadSentMessage(item: com.zsz.studyassistant.ChatItem, imageBytes: List<ByteArray>, imageSlots: List<Int>) {
         val original = item.quote?.question ?: item.content
-        editorValue = TextFieldValue(original, TextRange(original.length))
-        format = item.inputFormat?.bounded(original.length) ?: InputFormat()
+        val metadata = item.sentInput
+        val editable = when {
+            metadata != null && metadata.authoredTextLength in 0..original.length ->
+                EditableMessageText(original.take(metadata.authoredTextLength), metadata.imageCorrections)
+            metadata == null && item.inputFormat != null && imageBytes.isNotEmpty() ->
+                splitLegacyMessageOcr(original, item.images?.size ?: imageBytes.size) { number ->
+                    UiLang.entries.mapTo(mutableSetOf()) { stringsFor(it).format("ocr.imageText", "n" to number.toString()) }
+                }
+            else -> EditableMessageText(original)
+        }
+        editorValue = TextFieldValue(editable.text, TextRange(editable.text.length))
+        format = item.inputFormat?.bounded(editable.text.length) ?: InputFormat()
         quote = item.quote?.let { QuoteSelection(it.text, it.anchor, it.inputFormat) }
         documents = item.documents
         excludedDocumentHashes = item.excludedDocumentHashes.toSet()
         val uris = imageBytes.indices.map { Uri.parse("studyassistant-edit://$id/$it") }
         images.putAll(uris.zip(imageBytes))
+        uris.zip(imageSlots).forEach { (uri, slot) -> editable.corrections.getOrNull(slot)?.let { correctedTexts[uri] = it } }
         attachments = uris
         restoreIme = true
     }
@@ -139,14 +152,6 @@ internal class SolveInputDraft(val storageKey: String? = null) {
         documentSelection = null; excludedDocumentHashes = emptySet()
     }
 
-    /** Derive OCR labels from the final image order without changing the user's editable input. */
-    fun requestText(lang: UiLang): String {
-        val strings = stringsFor(lang)
-        val corrections = attachments.filter(images::containsKey).mapIndexedNotNull { index, uri ->
-            correctedTexts[uri]?.takeIf { it.isNotBlank() }?.let {
-                strings.format("ocr.imageText", "n" to (index + 1).toString()) + "\n" + it
-            }
-        }
-        return (listOf(text.trim()) + corrections).filter { it.isNotBlank() }.joinToString("\n\n")
-    }
+    fun imageCorrections(): List<String?> =
+        attachments.filter(images::containsKey).map { correctedTexts[it]?.takeIf(String::isNotBlank) }
 }

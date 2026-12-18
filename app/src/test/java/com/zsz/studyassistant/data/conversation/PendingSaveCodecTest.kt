@@ -40,6 +40,14 @@ class PendingSaveCodecTest {
         assertFalse(ConversationDraftCodec.matchesNotebook(draft, row.copy(conversationJson="[]")))
         assertFalse(ConversationDraftCodec.matchesNotebook(draft, row.copy(deleted=true)))
         assertTrue(ConversationDraftCodec.matchesNotebook(draft.copy(base=emptyList(), completedChats=base), row))
+        val edited = draft.copy(question = "revised", base = listOf(base[0].copy(content = "revised")),
+            notebookId = row.id, baseline = PendingSaveCodec.fingerprint(SavePayload.notebook(row)))
+        val revisedRow = row.copy(text = "revised", answer = "", conversationJson =
+            kotlinx.serialization.json.Json.encodeToString(edited.base))
+        assertNotEquals(edited.baseline, PendingSaveCodec.fingerprint(SavePayload.notebook(revisedRow)))
+        assertTrue(ConversationDraftCodec.matchesNotebookBase(edited, revisedRow))
+        assertFalse(ConversationDraftCodec.matchesNotebookBase(edited, row))
+        assertFalse(ConversationDraftCodec.matchesNotebookBase(edited, revisedRow.copy(deleted = true)))
     }
     @Test fun gradingRolesSurviveRestoreAndProtectOnlyOriginalAnswer() {
         val original = com.zsz.studyassistant.ChatItem(0, "question", "conditions", listOf("one", "two", "three"), gradePart="question")
