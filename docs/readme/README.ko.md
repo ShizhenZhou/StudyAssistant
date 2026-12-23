@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.8.1_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.1_Compat)
+- **Android 9–15** · [호환 버전 v0.7.8.2_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,14 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.8.2
+
+- 🛠️ 텍스트 선택 메뉴에서 마지막 질문을 편집할 때 앱이 종료되는 문제를 수정했습니다.
+- 💾 대화를 다시 열면 보내지 않은 수정 내용을 복원합니다. 첫 질문을 편집하면 기록 제목도 갱신됩니다.
+- ✨ 기타 조작 편의성을 개선했습니다.
+- ⬆️ 이 버전은 필수 업데이트입니다.
+- 📌 `versionCode` **162**.
 
 ### v0.7.8.1
 

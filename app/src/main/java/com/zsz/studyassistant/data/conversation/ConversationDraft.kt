@@ -206,7 +206,8 @@ internal fun replaceLastSentMessage(items: List<ChatItem>, replacement: ChatItem
     val index = replacement.messageKey?.let { lastSentMessageIndex(items, it) } ?: return null
     val original = items[index]
     if (original.role != replacement.role || original.id != replacement.id) return null
-    return items.take(index) + replacement
+    val revised = if (original.role == "question") replacement.copy(conversationTitle = null) else replacement
+    return items.take(index) + revised
 }
 
 internal fun conversationRequestDocuments(items: List<ChatItem>, replacingKey: String?): List<ConversationDocument> {

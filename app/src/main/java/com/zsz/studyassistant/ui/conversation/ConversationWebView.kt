@@ -303,7 +303,7 @@ fun ConversationWebView(
                     webRef = this
                     val bridgeView = this
                     quoteLabel = s["solve.quoteAction"]
-                    editLabel = currentMessageLabels.first
+                    editLabel = s["solve.editTextMenu"]
                     editableMessageKey = editableSentMessageKey
                     onEditMessage = { key ->
                         if (webRef === bridgeView && !currentSelectionMode && key == currentEditableSentKey)
@@ -501,7 +501,7 @@ fun ConversationWebView(
             update = { v ->
                 if (!v.released) {
                 v.quoteLabel = s["solve.quoteAction"]
-                v.editLabel = currentMessageLabels.first
+                v.editLabel = s["solve.editTextMenu"]
                 if (loaded && v.editableMessageKey != editableSentMessageKey) v.evaluateJavascript("hideMessageActions();", null)
                 v.editableMessageKey = editableSentMessageKey
                 v.selectionHint = s["solve.quoteSelectionHint"]

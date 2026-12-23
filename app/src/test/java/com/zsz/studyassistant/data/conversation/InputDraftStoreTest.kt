@@ -8,6 +8,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InputDraftStoreTest {
+    @Test fun editingDraftSurvivesReopenWithoutReplacingTheOrdinaryDraft() = withStore { directory, store ->
+        val id = QuestionIdentity.create(1000)
+        val key = InputDraftStore.editKey(id)
+        val ordinary = InputDraftMetadata(id, "ordinary unsent question")
+        val target = SentMessageDraftTarget("last-message", "original-revision")
+        val edit = InputDraftMetadata(key, images = listOf(InputImageMetadata("fixture://image", "corrected OCR")),
+            editTarget = target)
+        store.write(InputDraftSnapshot(ordinary))
+        store.write(InputDraftSnapshot(edit, listOf(byteArrayOf(1, 2, 3))))
+        val reopened = InputDraftStore(directory)
+        assertEquals(edit, reopened.read(key)?.metadata)
+        assertArrayEquals(byteArrayOf(1, 2, 3), reopened.read(key)?.images?.single())
+        // Clearing all content is still an explicit edit, not a deleted draft.
+        val clearedContent = edit.copy(images = emptyList())
+        reopened.write(InputDraftSnapshot(clearedContent))
+        assertEquals(clearedContent, reopened.read(key)?.metadata)
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.write(InputDraftSnapshot(clearedContent.copy(key = id)))
+        }
+        reopened.clear(key)
+        assertNull(reopened.read(key))
+        assertEquals(ordinary, reopened.read(id)?.metadata)
+    }
+
     @Test fun explicitStylesKeepLiteralTextAndRoundTripWithTheDraft() = withStore { directory, store ->
         val text = "  x_1 and x_2  "
         val format = InputFormat(alignment = InputAlignment.CENTER)

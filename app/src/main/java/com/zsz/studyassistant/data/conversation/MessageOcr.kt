@@ -3,7 +3,11 @@ package com.zsz.studyassistant.data
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class SentInputMetadata(val authoredTextLength: Int, val imageCorrections: List<String?> = emptyList())
+data class SentInputMetadata(
+    val authoredTextLength: Int,
+    val imageCorrections: List<String?> = emptyList(),
+    val editRevision: String? = null
+)
 
 internal data class EditableMessageText(val text: String, val corrections: List<String?> = emptyList())
 

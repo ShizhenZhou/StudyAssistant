@@ -102,7 +102,8 @@ class CloseoutSafetyTest {
     @Test fun editingLastSentMessageKeepsItsPositionAndDropsOnlyItsOldReply() {
         val earlierDoc = ConversationDocument("a".repeat(64), "earlier.pdf", 10)
         val editedDoc = ConversationDocument("b".repeat(64), "edited.pdf", 20)
-        val initial = ChatItem(0, "question", "question", messageKey = "initial", documents = listOf(earlierDoc))
+        val initial = ChatItem(0, "question", "question", messageKey = "initial", documents = listOf(earlierDoc),
+            conversationTitle = "original title")
         val answer = ChatItem(1, "assistant", "answer")
         val user = ChatItem(2, "user", "follow-up", messageKey = "last", documents = listOf(editedDoc))
         val original = listOf(initial, answer, user, ChatItem(3, "assistant", "old reply"))
@@ -111,7 +112,7 @@ class CloseoutSafetyTest {
         assertEquals(listOf(initial, answer, revision), replaceLastSentMessage(original, revision))
         assertNull(replaceLastSentMessage(original, initial.copy(content = "stale edit")))
         assertNull(replaceLastSentMessage(original, revision.copy(id = 99)))
-        assertEquals(listOf(initial.copy(content = "revised question")),
+        assertEquals(listOf(initial.copy(content = "revised question", conversationTitle = null)),
             replaceLastSentMessage(listOf(initial, answer), initial.copy(content = "revised question")))
         assertEquals("old reply", original.last().content)
         assertEquals(listOf(earlierDoc, editedDoc), conversationRequestDocuments(original, null))

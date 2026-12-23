@@ -13,19 +13,27 @@
 사진·텍스트 질문, AI 풀이, 오답 노트와 복습을 위한 개인용 Android 학습 앱입니다. 계정 시스템이나 개발자 서버는 없습니다.
 zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 
-> 호환 버전은 **Android 9–15(API 28–35)** 용입니다. 현재 버전은 v0.7.8.1_Compat(versionCode 161)입니다. v0.6.7.9에서 처음 업데이트할 때는 전체 APK를 수동 설치해야 하며, 이후에는 호환 버전의 업데이트만 받습니다. 메인 브랜치는 Android 16+를 지원하고 GitHub Latest도 메인용으로 유지합니다.
+> 호환 버전은 **Android 9–15(API 28–35)** 용입니다. 현재 버전은 v0.7.8.2_Compat(versionCode 162)입니다. v0.6.7.9에서 처음 업데이트할 때는 전체 APK를 수동 설치해야 하며, 이후에는 호환 버전의 업데이트만 받습니다. 메인 브랜치는 Android 16+를 지원하고 GitHub Latest도 메인용으로 유지합니다.
 
 [Study Assistant · README](../readme/README.ko.md)
 
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.8.1_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.1_Compat)
+- **Android 9–15** · [호환 버전 v0.7.8.2_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
 
 [전체 릴리스](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 버전 기록
 
+
+### v0.7.8.2_Compat
+
+- 🛠️ 텍스트 선택 메뉴에서 마지막 질문을 편집할 때 앱이 종료되는 문제를 수정했습니다.
+- 💾 대화를 다시 열면 보내지 않은 수정 내용을 복원합니다. 첫 질문을 편집하면 기록 제목도 갱신됩니다.
+- ✨ 기타 조작 편의성을 개선했습니다.
+- ⬆️ 이 버전은 필수 업데이트입니다.
+- 📌 `versionCode` **162**.
 
 ### v0.7.8.1_Compat
 

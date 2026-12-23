@@ -16,7 +16,7 @@ zsz が DeepSeek と GPT の支援で開発。
 ## APK のダウンロード
 
 - **Android 16+** · [最新の正式版をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [互換版 v0.7.8.1_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.1_Compat)
+- **Android 9–15** · [互換版 v0.7.8.2_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
 - [互換版の説明と更新履歴](../compatible/README.ja.md)
 
 この入口は両配布版で共通です。以下の技術情報と履歴はメイン版のものです。互換版の対応範囲と個別の更新履歴は上記の説明をご覧ください。
@@ -62,6 +62,14 @@ AGP **9.5.2**、Gradle wrapper **9.9.2**、JDK **25** · KSP **2.3.14**、compil
 
 ## バージョン履歴
 
+
+### v0.7.8.2
+
+- 🛠️ 文字選択メニューから最新の質問を編集するとクラッシュする問題を修正しました。
+- 💾 会話を開き直すと未送信の編集内容を復元できます。最初の質問を編集すると履歴のタイトルも更新されます。
+- ✨ その他の操作性を改善しました。
+- ⬆️ このバージョンは必須アップデートです。
+- 📌 `versionCode` **162**.
 
 ### v0.7.8.1
 

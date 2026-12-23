@@ -10,6 +10,7 @@ import com.zsz.studyassistant.data.ConversationDocument
 import com.zsz.studyassistant.data.InputAlignment
 import com.zsz.studyassistant.data.InputFormat
 import com.zsz.studyassistant.data.InputTextStyle
+import com.zsz.studyassistant.data.SentMessageDraftTarget
 import com.zsz.studyassistant.data.inputTextEdit
 import com.zsz.studyassistant.data.opposite
 import com.zsz.studyassistant.data.EditableMessageText
@@ -17,7 +18,7 @@ import com.zsz.studyassistant.data.splitLegacyMessageOcr
 import java.util.UUID
 
 /** Lives with one solve session across Activity recreation; image bytes never enter saved instance state. */
-internal class SolveInputDraft(val storageKey: String? = null) {
+internal class SolveInputDraft(val storageKey: String? = null, val editTarget: SentMessageDraftTarget? = null) {
     val id = UUID.randomUUID().toString()
     var restoring by mutableStateOf(false)
     var restoreFailed by mutableStateOf(false)
@@ -128,12 +129,12 @@ internal class SolveInputDraft(val storageKey: String? = null) {
             com.zsz.studyassistant.data.InputDraftMetadata(key, text, quote?.text, quote?.anchor,
                 available.map { com.zsz.studyassistant.data.InputImageMetadata(it.toString(), correctedTexts[it]) },
                 documents.toList(), documentSelection, excludedDocumentHashes.toSet(),
-                format = format.takeUnless { it == InputFormat() }, quoteFormat = quote?.inputFormat),
+                format = format.takeUnless { it == InputFormat() }, quoteFormat = quote?.inputFormat, editTarget = editTarget),
             available.map { images.getValue(it) })
     }
 
     fun restore(value: com.zsz.studyassistant.data.InputDraftSnapshot) {
-        require(value.metadata.key == storageKey)
+        require(value.metadata.key == storageKey && value.metadata.editTarget == editTarget)
         editorValue = TextFieldValue(value.metadata.text, TextRange(value.metadata.text.length))
         format = value.metadata.format?.bounded(text.length) ?: InputFormat()
         typingStyles = null

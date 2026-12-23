@@ -21,17 +21,19 @@ import kotlinx.serialization.json.Json
 @Serializable
 internal data class InputImageMetadata(val uri: String, val correctedText: String? = null)
 @Serializable
+internal data class SentMessageDraftTarget(val messageKey: String, val revision: String?)
+@Serializable
 internal data class InputDraftMetadata(
     val key: String, val text: String = "", val quote: String? = null, val anchor: QuoteAnchor? = null,
     val images: List<InputImageMetadata> = emptyList(),
     val documents: List<ConversationDocument> = emptyList(), val selection: ConversationDocument? = null,
     val excludedHashes: Set<String> = emptySet(), val version: Int = 1, val format: InputFormat? = null,
-    val quoteFormat: InputFormat? = null
+    val quoteFormat: InputFormat? = null, val editTarget: SentMessageDraftTarget? = null
 )
 internal data class InputDraftSnapshot(val metadata: InputDraftMetadata, val images: List<ByteArray> = emptyList()) {
     val bytes: Long get() = images.sumOf { it.size.toLong() } + metadata.text.length * 2L +
         metadata.quote.orEmpty().length * 2L + metadata.images.sumOf { it.correctedText.orEmpty().length * 2L } + 64 * 1024
-    val empty: Boolean get() = metadata.text.isEmpty() && metadata.quote == null && images.isEmpty() &&
+    val empty: Boolean get() = metadata.editTarget == null && metadata.text.isEmpty() && metadata.quote == null && images.isEmpty() &&
         metadata.documents.isEmpty() && metadata.selection == null && metadata.excludedHashes.isEmpty()
 }
 
@@ -45,10 +47,14 @@ internal class InputDraftStore(private val directory: File) {
         const val MAX_FILE = MAX_IMAGES_BYTES + MAX_METADATA + 1024
         const val MAX_TOTAL = 128L * 1024 * 1024
         const val MAX_DRAFTS = 32
-        fun validKey(key: String) = key == NEW_ASK || QuestionIdentity.valid(key)
+        private const val EDIT_PREFIX = "edit-"
+        fun editKey(id: QuestionId) = EDIT_PREFIX + id
+        fun validKey(key: String) = key == NEW_ASK || QuestionIdentity.valid(key.removePrefix(EDIT_PREFIX))
         fun validate(value: InputDraftSnapshot) {
             val m = value.metadata
             require(validKey(m.key) && m.version == 1 && m.text.length <= 200_000 && m.quote.orEmpty().length <= 200_000)
+            require(m.key.startsWith(EDIT_PREFIX) == (m.editTarget != null))
+            m.editTarget?.let { require(it.messageKey.length in 1..256 && it.revision.orEmpty().length <= 64) }
             require(value.images.size <= 3 && m.images.size == value.images.size && m.images.map { it.uri }.distinct().size == m.images.size)
             require(value.images.all { it.size in 1..MAX_IMAGE_BYTES } && value.images.sumOf { it.size.toLong() } <= MAX_IMAGES_BYTES)
             require(m.images.all { it.uri.length in 1..4096 && it.correctedText.orEmpty().length <= 100_000 })

@@ -23,6 +23,9 @@ import com.zsz.studyassistant.data.isAiRequestTooLarge
 import com.zsz.studyassistant.data.isRetryableAiResponse
 import com.zsz.studyassistant.data.withoutOlderRequestImages
 import com.zsz.studyassistant.data.DeepSeekMessage
+import com.zsz.studyassistant.data.InputDraftSnapshot
+import com.zsz.studyassistant.data.InputDraftStore
+import com.zsz.studyassistant.data.SentMessageDraftTarget
 import com.zsz.studyassistant.data.gradingInput
 import com.zsz.studyassistant.data.reviewGradingInput
 import com.zsz.studyassistant.data.KeyManager
@@ -470,6 +473,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal val editMessageImagesLocked get() = savedQuestionId != null &&
         sentMessageEdit?.key?.let { key -> chatItems.any { it.messageKey == key && it.role == "question" } } == true
     private var inputDraftObserver: Job? = null
+    private var sentEditObserver: Job? = null
     private var inputDraftRestore: Job? = null
     private var clearingInputDrafts = false
     private val inputDraftFailures = mutableSetOf<String>()
@@ -481,6 +485,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val newlyFailed = failures.any { it !in inputDraftFailures }
                 inputDraftFailures.clear(); inputDraftFailures.addAll(failures)
                 ordinaryInputDraft.saveFailed = ordinaryInputDraft.storageKey in failures
+                sentMessageEdit?.draft?.let { it.saveFailed = it.storageKey in failures }
                 if (newlyFailed) error = com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.failed"]
             }
         }
@@ -489,25 +494,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Snapshot now, including the last keystroke; IO stays serialized outside the UI thread. */
     internal fun flushInputDraft(): Boolean {
         if (clearingInputDrafts) return true
-        val draft = ordinaryInputDraft
+        val ordinarySaved = flushDraft(ordinaryInputDraft)
+        val editSaved = sentMessageEdit?.draft?.let(::flushDraft) ?: true
+        return ordinarySaved && editSaved
+    }
+
+    private fun flushDraft(draft: com.zsz.studyassistant.ui.SolveInputDraft): Boolean {
         if (!draft.editable) return true // Failed originals remain untouched until explicit discard.
         return try { draft.snapshot()?.let { inputDrafts.save(it, draft.id) } ?: true }
         catch (_: OutOfMemoryError) { draft.saveFailed = true; error = com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.failed"]; false }
     }
-    private fun observeInputDraft(draft: com.zsz.studyassistant.ui.SolveInputDraft) {
-        inputDraftObserver?.cancel()
-        inputDraftObserver = viewModelScope.launch {
+    private fun observeInputDraft(draft: com.zsz.studyassistant.ui.SolveInputDraft): Job =
+        viewModelScope.launch {
             androidx.compose.runtime.snapshotFlow { draft.snapshot() }.collectLatest { value ->
                 kotlinx.coroutines.delay(350)
-                if (!clearingInputDrafts && ordinaryInputDraft === draft && draft.editable && value != null && value == draft.snapshot()) inputDrafts.save(value, draft.id)
+                if (!clearingInputDrafts && (ordinaryInputDraft === draft || sentMessageEdit?.draft === draft) &&
+                    draft.editable && value != null && value == draft.snapshot()) inputDrafts.save(value, draft.id)
             }
         }
-    }
-    private fun bindInputDraft(key: String) {
+    private fun bindInputDraft(key: String, restoreEdit: Boolean = false) {
         inputDraftObserver?.cancel(); inputDraftRestore?.cancel()
         val draft = com.zsz.studyassistant.ui.SolveInputDraft(key).also { it.restoring = true; it.saveFailed = key in inputDraftFailures }
         inputDrafts.reserve(key, draft.id)
-        sentMessageEdit = null
         ordinaryInputDraft = draft
         inputDraftRestore = viewModelScope.launch {
             try {
@@ -520,14 +528,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             catch (_: OutOfMemoryError) { if (ordinaryInputDraft === draft) draft.restoreFailed = true }
             finally {
                 if (currentCoroutineContext().isActive && ordinaryInputDraft === draft) {
-                    draft.restoring = false; if (!draft.restoreFailed) observeInputDraft(draft)
+                    draft.restoring = false
+                    if (!draft.restoreFailed) inputDraftObserver = observeInputDraft(draft)
                 }
             }
+            if (restoreEdit && ordinaryInputDraft === draft && draft.editable) restoreSentEdit(key, draft)
         }
     }
     internal fun retryInputDraft(draft: com.zsz.studyassistant.ui.SolveInputDraft) {
-        if (draft !== solveInputDraft || draft !== ordinaryInputDraft) return
-        if (draft.restoreFailed) draft.storageKey?.let(::bindInputDraft)
+        if (draft !== solveInputDraft) return
+        if (draft.restoreFailed) {
+            if (draft === ordinaryInputDraft) draft.storageKey?.let { bindInputDraft(it, QuestionIdentity.valid(it)) }
+            else {
+                val key = draft.storageKey ?: return
+                draft.restoring = true
+                viewModelScope.launch {
+                    try {
+                        val snapshot = inputDrafts.read(key)
+                        if (sentMessageEdit?.draft === draft) {
+                            snapshot?.takeIf { it.metadata.editTarget == draft.editTarget }?.let(draft::restore)
+                            draft.restoreFailed = false
+                        }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { if (sentMessageEdit?.draft === draft) draft.restoreFailed = true }
+                    catch (_: OutOfMemoryError) { if (sentMessageEdit?.draft === draft) draft.restoreFailed = true }
+                    finally { draft.restoring = false }
+                }
+            }
+        }
         else { inputDrafts.retry(); flushInputDraft() }
     }
     /** Called only by the confirmation dialog, never by failed restoration. */
@@ -540,7 +568,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         inputDraftRestore?.cancel(); inputDraftObserver?.cancel()
         draft.storageKey?.let { inputDrafts.clear(it, draft.id) }
         draft.clearInput(); draft.restoring = false; draft.restoreFailed = false; draft.saveFailed = false
-        observeInputDraft(draft)
+        inputDraftObserver = observeInputDraft(draft)
     }
     private fun acceptInputDraft(draft: com.zsz.studyassistant.ui.SolveInputDraft) {
         // Submit the tombstone synchronously before any delayed observation can publish old input.
@@ -1158,7 +1186,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             source = value.source,
             historyAllowed = value.historyAllowed
         )
-        bindInputDraft(value.id)
         exitRedo()
         reviewMode = keepReview
         chatItems = value.messages
@@ -1182,6 +1209,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         suggestedTags = value.suggestedTags
         showLegacyImageWarn = value.legacyImages
         if (keepReview) currentReviewQuestion = value.notebook
+        bindInputDraft(value.id, restoreEdit = true)
         return true
     }
 
@@ -1604,7 +1632,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun resetSession(preserveInput: Boolean = true): Boolean {
         if (preserveInput && !flushInputDraft()) return false
         cancelImageSubmission()
-        inputDraftObserver?.cancel(); inputDraftRestore?.cancel()
+        inputDraftObserver?.cancel(); inputDraftRestore?.cancel(); sentEditObserver?.cancel()
         webEnabled = com.zsz.studyassistant.data.CapturePrefs.webEnabled(getApplication())
         attachmentCropFlow?.cancelCropFlow()
         attachmentCropFlow = null
@@ -1719,7 +1747,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         webHistory: List<DeepSeekMessage> = emptyList(),
         webAnnotations: kotlinx.serialization.json.JsonArray? = null,
         requestTitle: Boolean = sessionRecordBinding.historyAllowed &&
-            replyAction in setOf("initial", "grade") && prefix.isEmpty() &&
+            replyAction in setOf("initial", "grade", "regenerate_initial") && prefix.isEmpty() &&
             chatItems.none { it.role == "assistant" || !it.conversationTitle.isNullOrBlank() },
         prepare: (() -> List<DeepSeekMessage>)? = null,
         plainBase: List<DeepSeekMessage>? = null,
@@ -2508,10 +2536,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         !editingSentMessage && !saving && ordinaryInputDraft.editable && !ordinaryInputDraft.importingImages &&
             !ordinaryInputDraft.importingDocuments && lastEditableSentMessage(key) != null
 
+    private suspend fun restoreSentEdit(id: QuestionId, ordinary: com.zsz.studyassistant.ui.SolveInputDraft) {
+        val storage = InputDraftStore.editKey(id)
+        val snapshot = try {
+            inputDrafts.read(storage)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { return }
+        catch (_: OutOfMemoryError) { return }
+        val target = snapshot?.metadata?.editTarget ?: return
+        if (ordinaryInputDraft !== ordinary || !canEditSentMessage(target.messageKey)) return
+        val item = chatItems.getOrNull(lastEditableSentMessage(target.messageKey) ?: return) ?: return
+        if (target.revision != item.sentInput?.editRevision) return
+        val draft = com.zsz.studyassistant.ui.SolveInputDraft(storage, target)
+        draft.restore(snapshot)
+        activateSentEdit(target.messageKey, draft)
+    }
+
+    private fun activateSentEdit(key: String, draft: com.zsz.studyassistant.ui.SolveInputDraft) {
+        draft.storageKey?.let { inputDrafts.reserve(it, draft.id) }
+        draft.saveFailed = draft.storageKey in inputDraftFailures
+        sentMessageEdit = SentMessageEdit(key, draft)
+        sentEditObserver?.cancel()
+        sentEditObserver = observeInputDraft(draft)
+    }
+
     internal suspend fun editSentMessage(key: String): Boolean {
         if (!canEditSentMessage(key)) return false
         val source = chatItems[checkNotNull(lastEditableSentMessage(key))]
         val binding = sessionRecordBinding
+        val storage = binding.id?.let(InputDraftStore::editKey)
+        val target = SentMessageDraftTarget(key, source.sentInput?.editRevision)
+        var readFailed = false
+        val snapshot = try {
+            storage?.let { inputDrafts.read(it) }?.takeIf { it.metadata.editTarget == target }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { readFailed = true; null }
+        catch (_: OutOfMemoryError) { readFailed = true; null }
+        fun current() = binding === sessionRecordBinding && canEditSentMessage(key) &&
+            lastEditableSentMessage(key)?.let(chatItems::getOrNull) === source
+        if (!current()) return false
+        val draft = com.zsz.studyassistant.ui.SolveInputDraft(storage, target)
+        if (snapshot != null) {
+            draft.restore(snapshot)
+            draft.restoreIme = true
+            activateSentEdit(key, draft)
+            return true
+        }
         val encoded = if (source.role == "question") questionImages else source.images.orEmpty()
         val decoded = try {
             withContext(Dispatchers.Default) { encoded.map { Base64.decode(it, Base64.NO_WRAP) } }
@@ -2522,20 +2592,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = com.zsz.studyassistant.ui.stringsFor(uiLang)["camera.errRead"]
             return false
         }
-        if (binding !== sessionRecordBinding || !canEditSentMessage(key) ||
-            chatItems.getOrNull(checkNotNull(lastEditableSentMessage(key))) !== source) return false
+        if (!current()) return false
         val originalImages = source.images.orEmpty()
         // Reopened notebooks can merge/deduplicate images from older storage.
         val imageSlots = if (originalImages.isEmpty() || originalImages == encoded) decoded.indices.toList()
             else encoded.map(originalImages::indexOf)
-        sentMessageEdit = SentMessageEdit(key, com.zsz.studyassistant.ui.SolveInputDraft().apply {
-            loadSentMessage(source, decoded, imageSlots)
-        })
+        draft.loadSentMessage(source, decoded, imageSlots)
+        draft.restoreFailed = readFailed
+        draft.restoreIme = !readFailed
+        activateSentEdit(key, draft)
         return true
     }
 
     internal fun cancelSentMessageEdit() {
-        if (!preparingInputImages) sentMessageEdit = null
+        if (preparingInputImages) return
+        val draft = sentMessageEdit?.draft ?: return
+        sentEditObserver?.cancel()
+        sentMessageEdit = null
+        acceptInputDraft(draft)
     }
 
     /** 接续追问或替换最后一条已发送消息。 */
@@ -2565,7 +2639,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lockedImages = questionImages.takeIf { editMessageImagesLocked }
         val corrections = ocrCorrections.take(images.size).takeIf { it.any { text -> !text.isNullOrBlank() } }.orEmpty()
         val sentText = sentInputText(text, corrections)
-        val sentInput = com.zsz.studyassistant.data.SentInputMetadata(text.length, corrections)
+        val sentInput = com.zsz.studyassistant.data.SentInputMetadata(text.length, corrections,
+            editRevision = edit?.let { java.util.UUID.randomUUID().toString() })
         return withEncodedImages(if (lockedImages == null) images else emptyList()) { encoded ->
             if (edit != null && (sentMessageEdit !== edit || lastEditableSentMessage(edit.key) != editIndex ||
                     chatItems.getOrNull(checkNotNull(editIndex)) !== original)) return@withEncodedImages false
@@ -2587,8 +2662,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 val replacement = original.copy(content = if (initial) sentText else content,
                     images = attachments.ifEmpty { null }, quote = quote.takeUnless { initial }, documents = documents,
-                    excludedDocumentHashes = excluded.sorted(), inputFormat = explicitFormat,
-                    sentInput = sentInput)
+                    excludedDocumentHashes = excluded.sorted(), inputFormat = explicitFormat, sentInput = sentInput)
                 val revised = com.zsz.studyassistant.data.replaceLastSentMessage(chatItems, replacement)
                     ?: return@withEncodedImages false
                 if (streamInterrupted) discardInterrupted()
@@ -2603,6 +2677,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     suggestedCategory = null
                     suggestedTags = emptyList()
                 }
+                sentEditObserver?.cancel()
                 sentMessageEdit = null
                 saveSessionOnExit()
             }

@@ -1,3 +1,9 @@
+v0.7.8.2_Compat
+· 🛠️ Fixed a crash when editing the latest question from the text selection menu.
+· 💾 Unsent edits are restored when reopening a conversation. Editing the first question refreshes the title shown in history.
+· ✨ Other usability improvements.
+· ⬆️ This is a mandatory update.
+
 v0.7.8.1_Compat
 · 💬 Press and hold your latest question bubble to open a floating menu for editing or selecting messages. The text selection toolbar also lets you edit the whole message.
 · 🛠️ Fixed unintended draft deletion, recovery conflicts after editing saved questions, stale OCR text after removing images, and duplicate attachment counts.
