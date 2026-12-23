@@ -18,7 +18,7 @@ object BackupDocuments {
     private const val LEDGER = "backup_job_sets"
     private const val PARTS = "backup_job_parts_"
     private data class Child(val id: String, val name: String, val size: Long)
-    private data class ManualVolume(val id: String, val name: String, val size: Long, val sha: String)
+    private data class ManualVolume(val id: String, val name: String, val source: File)
     private fun children(c: Context, tree: Uri): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val cursor = c.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE), null, null, null)
@@ -52,8 +52,8 @@ object BackupDocuments {
         val sameTree = checkpoint.optString("tree") == tree.toString()
         val parts = if (sameTree) checkpoint.optJSONArray("parts") ?: JSONArray() else JSONArray()
         val owned = mutableListOf<Uri>()
-        val verifiedManualVolumes = mutableListOf<ManualVolume>()
-        var finalVolumeStarted = parts.length() >= set.files.size
+        val manualVolumes = mutableListOf<ManualVolume>()
+        var finalVolume: Uri? = null
         var completed = false
         try {
             check()
@@ -62,10 +62,8 @@ object BackupDocuments {
             val finalParts = JSONArray()
             for ((index, file) in set.files.withIndex()) {
                 check()
-                if (index == set.files.lastIndex) finalVolumeStarted = true
                 val previous = parts.optJSONObject(index)
                 var uri: Uri? = null
-                var created: Uri? = null
                 if (previous != null && previous.optString("file") == file.name) {
                     val candidate = doc(tree, previous.getString("id"))
                     val valid = runCatching {
@@ -73,7 +71,10 @@ object BackupDocuments {
                         input.use { MessageDigest.isEqual(BackupStreamCopy.digest(file.inputStream(), check), BackupStreamCopy.digest(it, check)) }
                     }.getOrDefault(false)
                     check()
-                    if (valid) uri = candidate
+                    if (valid) {
+                        uri = candidate
+                        if (index == set.files.lastIndex) finalVolume = candidate
+                    }
                 }
                 if (uri == null) {
                     val name = BackupNames.fileName(set.snapshotAt, automatic, index, set.files.size)
@@ -84,20 +85,22 @@ object BackupDocuments {
                     before.add(id)
                     owned.add(made)
                     uri = made
-                    created = made
+                    if (index == set.files.lastIndex) finalVolume = made
+                    if (discardIncompleteManual) {
+                        val name = runCatching {
+                            resolver.query(made, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use {
+                                if (it.moveToFirst() && !it.isNull(1) && it.getLong(1) == 0L) it.getString(0) else null
+                            }
+                        }.getOrNull()
+                        if (!name.isNullOrEmpty()) manualVolumes += ManualVolume(id, name, file)
+                    }
                     BackupStreamCopy.writeAndVerify({ file.inputStream() }, { resolver.openOutputStream(made, "wt") }, { resolver.openInputStream(made) }, check)
                 }
                 val id = DocumentsContract.getDocumentId(uri)
                 val size = file.length()
                 val sha = hex(BackupStreamCopy.digest(file.inputStream(), check))
                 val entry = JSONObject().put("id", id).put("file", file.name).put("length", size).put("sha", sha)
-                if (discardIncompleteManual && !finalVolumeStarted && created != null) {
-                    val name = runCatching {
-                        resolver.query(created, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
-                            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                    }.getOrNull()
-                    if (!name.isNullOrEmpty()) verifiedManualVolumes.add(ManualVolume(id, name, size, sha))
-                }
                 finalParts.put(entry)
                 // Commit after every closed and verified volume. Unfinished volume is never reused.
                 check()
@@ -129,27 +132,36 @@ object BackupDocuments {
                 val persisted = runCatching { JSONObject(prefs(context).getString(checkpointKey, "{}")!!).optJSONArray("parts") }.getOrNull()
                 val saved = (0 until (persisted?.length() ?: 0)).map { persisted!!.getJSONObject(it).getString("id") }.toSet()
                 for (uri in owned) if (DocumentsContract.getDocumentId(uri) !in saved) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
-            } else if (!completed && !finalVolumeStarted && verifiedManualVolumes.isNotEmpty()) {
-                // A manual export has no retry workspace. Only clean volumes created by this
-                // call whose identity and bytes still match, before a complete set can exist.
-                val removed = removeIncompleteManualVolumes(context, tree, verifiedManualVolumes)
-                if (removed == verifiedManualVolumes.size && parts.length() == 0 &&
-                    owned.size == verifiedManualVolumes.size) clearVerifiedCheckpoint(context, set.setId)
+            } else if (!completed && discardIncompleteManual && manualVolumes.isNotEmpty() && parts.length() < set.files.size) {
+                // A complete final volume can make the manual set usable even if committing the ledger failed.
+                val removed = removeIncompleteManualVolumes(context, tree, manualVolumes, finalVolume)
+                if (removed == owned.size && parts.length() == 0) clearVerifiedCheckpoint(context, set.setId)
             }
         }
     }
 
-    private fun removeIncompleteManualVolumes(context: Context, tree: Uri, volumes: List<ManualVolume>): Int {
+    private fun removeIncompleteManualVolumes(context: Context, tree: Uri, volumes: List<ManualVolume>, finalVolume: Uri?): Int {
         val listed = runCatching { children(context, tree).groupBy { it.id } }.getOrNull() ?: return 0
         val resolver = context.contentResolver
-        return volumes.count { volume ->
-            val current = listed[volume.id]?.singleOrNull() ?: return@count false
-            if (current.name != volume.name || current.size != volume.size) return@count false
+        val finalId = finalVolume?.let(DocumentsContract::getDocumentId)
+        fun remove(volume: ManualVolume, maxBytes: Long): Boolean {
+            val current = listed[volume.id]?.singleOrNull() ?: return false
+            if (current.name != volume.name || current.size !in 0L..maxBytes) return false
             val uri = doc(tree, volume.id)
-            runCatching {
+            return runCatching {
                 val input = resolver.openInputStream(uri) ?: return@runCatching false
-                hex(BackupStreamCopy.digest(input)) == volume.sha && DocumentsContract.deleteDocument(resolver, uri)
+                input.use { output -> volume.source.inputStream().use { source ->
+                    BackupStreamCopy.matchesPrefix(output, source, current.size)
+                } } &&
+                    DocumentsContract.deleteDocument(resolver, uri)
             }.getOrDefault(false)
+        }
+        if (finalId != null) {
+            val ownedFinal = volumes.singleOrNull { it.id == finalId } ?: return 0
+            if (!remove(ownedFinal, ownedFinal.source.length() - 1)) return 0
+        }
+        return (if (finalId == null) 0 else 1) + volumes.asReversed().count { volume ->
+            volume.id != finalId && remove(volume, volume.source.length())
         }
     }
 

@@ -97,6 +97,7 @@ object CrashLogger {
                 appendLine("Crash time: ${READABLE_TS.format(Date())}")
                 appendLine("Crash app version: ${UpdateChecker.installedVersion(context)}")
                 appendLine("Crash build time (UTC epoch ms): ${UpdateChecker.installedBuildTime(context)}")
+                appendLine("Thread: ${if (thread == android.os.Looper.getMainLooper().thread) "main" else "background"}")
                 appendLine(CrashReportText.fromThrowable(e))
             }, Charsets.UTF_8)
         }

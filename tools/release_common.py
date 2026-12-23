@@ -9,6 +9,7 @@ PACKAGE = "com.zsz.studyassistant"
 COMPAT_BRANCH = "Compatible"
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){2,3}(?:_beta(?:[1-9][0-9]*)?)?(?:_Compat)?")
 SIGNATURE_ENTRY = re.compile(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))", re.IGNORECASE)
+MAPPING_ARTIFACT = "mapping.txt.cms"
 
 def android_build_tools(sdk, root=None):
     """Use the same explicit SDK tools as Gradle, never the newest installed directory."""
@@ -112,7 +113,7 @@ def validate_manifest(value):
     if value.get("schema") == 2: allowed.add("planSha256")
     if value.get("schema") == 3:
         allowed.remove("jvm")
-        allowed.update(("distribution", "maxSdk"))
+        allowed.update(("distribution", "maxSdk", "mappingSha256", "mappingPlainSha256"))
     distribution_identity(value)
     if (set(value) - allowed or type(value.get("minSdk")) is not int or type(value.get("targetSdk")) is not int
             or not 1 <= value["minSdk"] <= value["targetSdk"] <= 10000):
@@ -130,6 +131,10 @@ def validate_manifest(value):
         jvm = value.get("jvm", {})
         if not isinstance(jvm.get("tests"), int) or jvm["tests"] < 1 or any(jvm.get(k) != 0 for k in ("failures", "errors", "skipped")):
             raise ValueError("Invalid full JVM result")
+    if {"mappingSha256", "mappingPlainSha256"} & value.keys():
+        for key in ("mappingSha256", "mappingPlainSha256"):
+            if not re.fullmatch(r"[0-9a-f]{64}", value.get(key, "")):
+                raise ValueError("Invalid R8 mapping identity")
     name = f"StudyAssistant-{value['version']}-{value['buildUtc']}-candidate.apk"
     if value.get("candidate") != name or not re.fullmatch(r"[0-9]{14}", value.get("buildUtc", "")):
         raise ValueError("Invalid candidate filename")
@@ -140,17 +145,25 @@ def extract_candidate(data, folder):
     folder = Path(folder)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         files = [i for i in archive.infolist() if not i.is_dir()]
-        if len(files) != 2 or any('/' in i.filename or '\\' in i.filename or i.file_size > 100_000_000 for i in files):
+        if len(files) not in (2, 3) or any('/' in i.filename or '\\' in i.filename or i.file_size > 100_000_000 for i in files):
             raise ValueError("Unexpected candidate artifact contents")
         manifest = validate_manifest(json.loads(archive.read("release-manifest.json")))
-        if {i.filename for i in files} != {"release-manifest.json", manifest["candidate"]}:
+        expected = {"release-manifest.json", manifest["candidate"]}
+        if "mappingSha256" in manifest:
+            expected.add(MAPPING_ARTIFACT)
+        if len(files) != len(expected) or {i.filename for i in files} != expected:
             raise ValueError("Artifact is not the candidate allowlist")
         apk = archive.read(manifest["candidate"])
         if hashlib.sha256(apk).hexdigest() != manifest["candidateSha256"]:
             raise ValueError("Candidate digest mismatch")
+        mapping = archive.read(MAPPING_ARTIFACT) if MAPPING_ARTIFACT in expected else None
+        if mapping is not None and (not mapping or hashlib.sha256(mapping).hexdigest() != manifest["mappingSha256"]):
+            raise ValueError("Encrypted R8 mapping digest mismatch")
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / manifest["candidate"]
         path.write_bytes(apk)
+        if mapping is not None:
+            (folder / MAPPING_ARTIFACT).write_bytes(mapping)
         (folder / "release-manifest.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
     payload, stamp = apk_payload(path)
     if (payload, stamp) != (manifest["payloadSha256"], manifest["buildUtc"]):

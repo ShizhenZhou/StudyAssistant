@@ -16,7 +16,7 @@ zsz が DeepSeek と GPT の支援で開発。
 ## APK のダウンロード
 
 - **Android 16+** · [最新の正式版をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [互換版 v0.7.8.2_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
+- **Android 9–15** · [互換版 v0.7.8.3_Compat をダウンロード](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
 - [互換版の説明と更新履歴](../compatible/README.ja.md)
 
 この入口は両配布版で共通です。以下の技術情報と履歴はメイン版のものです。互換版の対応範囲と個別の更新履歴は上記の説明をご覧ください。
@@ -62,6 +62,14 @@ AGP **9.5.2**、Gradle wrapper **9.9.2**、JDK **25** · KSP **2.3.14**、compil
 
 ## バージョン履歴
 
+
+### v0.7.8.3
+
+- 💬 最初の質問、追加質問、編集後のメッセージを送信すると最下部へ移動します。文字選択の操作が別のメッセージに適用される問題を修正しました。
+- 📎 アップロード前に添付と端末で抽出したテキストを確認します。準備・解析・応答待ちの状態を下部に表示します。
+- 💾 編集した内容を下書きに保存してから再送信します。紐付け先のない下書きの手動削除と、中断した手動バックアップの分割ファイルの処理を改善しました。
+- 🩺 診断レポートの名前を短くし、ビルドと WebView の情報を追加しました。
+- 📌 `versionCode` **163**.
 
 ### v0.7.8.2
 

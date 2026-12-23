@@ -16,7 +16,7 @@
 ## 下載 APK
 
 - **Android 16+** · [下載最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下載相容版本 v0.7.8.2_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
+- **Android 9–15** · [下載相容版本 v0.7.8.3_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
 - [兼容版說明與更新記錄](../compatible/README.zh-TW.md)
 
 本文是兩發行線共用入口；下方技術參數及歷史記錄以主線為準。相容版的系統範圍和獨立更新彙總見上方說明。
@@ -62,6 +62,14 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM ·
 
 ## 版本記錄
 
+
+### v0.7.8.3
+
+- 💬 傳送首則提問、追問或編輯後的訊息時自動捲動到底部，修正選取文字的操作偶爾套用到其他訊息的問題。
+- 📎 先檢查附件和本機文字，再上傳遠端檔案。底部工具列分別顯示準備、解析和等待回應。
+- 💾 編輯後重送前先儲存草稿，可手動清理失去歸屬的草稿，並改善手動分卷備份中斷後的殘卷清理。
+- 🩺 簡化診斷報告檔名，補充建置和 WebView 資訊。
+- 📌 `versionCode` **163**.
 
 ### v0.7.8.2
 

@@ -16,7 +16,7 @@ zsz가 DeepSeek 및 GPT의 도움으로 개발했습니다.
 ## APK 다운로드
 
 - **Android 16+** · [최신 정식 버전 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [호환 버전 v0.7.8.2_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
+- **Android 9–15** · [호환 버전 v0.7.8.3_Compat 다운로드](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
 - [호환 버전 안내 및 업데이트 기록](../compatible/README.ko.md)
 
 이 안내는 두 배포판이 공유합니다. 아래 기술 정보와 기록은 메인 버전 기준이며, 호환 버전의 지원 범위와 별도 기록은 위 안내를 확인하세요.
@@ -62,6 +62,14 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## 버전 기록
 
+
+### v0.7.8.3
+
+- 💬 첫 질문, 추가 질문, 편집한 메시지를 보내면 맨 아래로 이동합니다. 텍스트 선택 동작이 다른 메시지에 적용되는 문제를 수정했습니다.
+- 📎 업로드 전에 첨부 파일과 기기에서 추출한 텍스트를 검사합니다. 하단에 준비, 분석, 응답 대기 상태를 구분해 표시합니다.
+- 💾 편집 내용을 초안에 저장한 뒤 다시 보냅니다. 연결이 끊긴 초안을 직접 정리할 수 있으며, 중단된 수동 백업의 분할 파일 처리도 개선했습니다.
+- 🩺 진단 보고서 파일명을 줄이고 빌드 및 WebView 정보를 추가했습니다.
+- 📌 `versionCode` **163**.
 
 ### v0.7.8.2
 

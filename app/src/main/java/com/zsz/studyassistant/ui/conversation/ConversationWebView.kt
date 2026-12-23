@@ -167,6 +167,7 @@ fun ConversationWebView(
     var rendererGeneration by remember { mutableStateOf(0) }
     var rendererFailed by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
+    var handledBottomSignal by remember { mutableStateOf(0) }
     val imageStore = remember { ConversationImageStore() }
     val payload = remember { ConversationPayload(imageStore) }
     var imageGallery by remember { mutableStateOf<ImageGallery?>(null) }
@@ -229,9 +230,11 @@ fun ConversationWebView(
     }
 
     // 滚到底部（在顶部时按钮显示为 ↓）
-    LaunchedEffect(scrollBottomSignal) {
-        if (scrollBottomSignal > 0) {
-            webRef?.evaluateJavascript("window.dshScrollToBottom && window.dshScrollToBottom();", null)
+    LaunchedEffect(scrollBottomSignal, loaded) {
+        val view = webRef
+        if (loaded && view != null && scrollBottomSignal > 0 && scrollBottomSignal != handledBottomSignal) {
+            view.evaluateJavascript("window.dshScrollToBottom && window.dshScrollToBottom();", null)
+            handledBottomSignal = scrollBottomSignal
         }
     }
 

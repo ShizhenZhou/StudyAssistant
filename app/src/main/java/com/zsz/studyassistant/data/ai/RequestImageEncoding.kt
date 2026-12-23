@@ -11,13 +11,17 @@ private fun JsonElement.isImagePart(): Boolean = (this as? JsonObject)?.get("typ
 
 internal fun DeepSeekMessage.hasInlineImages(): Boolean = (content as? JsonArray)?.any { it.isImagePart() } == true
 
+/** Lower bound for sizing when inline images may be replaced by remote references. */
+internal fun DeepSeekMessage.withoutInlineImages(): DeepSeekMessage = if (hasInlineImages())
+    copy(content = JsonArray((content as JsonArray).filterNot { it.isImagePart() })) else this
+
 /** Keep the original question, the latest user turn, and all earlier text and documents. */
 internal fun withoutOlderRequestImages(messages: List<DeepSeekMessage>): List<DeepSeekMessage> {
     val first = messages.indexOfFirst { it.role == "user" }
     val last = messages.indexOfLast { it.role == "user" }
     return messages.mapIndexed { index, message ->
         if (index == first || index == last || message.role != "user" || !message.hasInlineImages()) message
-        else message.copy(content = JsonArray((message.content as JsonArray).filterNot { it.isImagePart() }))
+        else message.withoutInlineImages()
     }
 }
 

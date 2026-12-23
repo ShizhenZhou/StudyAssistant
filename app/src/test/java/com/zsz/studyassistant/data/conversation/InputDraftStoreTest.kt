@@ -110,6 +110,29 @@ class InputDraftStoreTest {
         } finally { scope.cancel() }
     } }
 
+    @Test fun confirmedEditIsOnDiskAndOnlyConfirmedOrphansAreRemoved() = withStore { directory, store -> runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val queue = InputDraftPersistence(store, scope)
+            val id = QuestionIdentity.create()
+            val edit = InputDraftStore.editKey(id)
+            val ordinary = InputDraftStore.NEW_ASK
+            val snapshot = InputDraftSnapshot(InputDraftMetadata(edit, "last change", editTarget = SentMessageDraftTarget("m", null)))
+            queue.reserve(edit, "editor")
+            assertTrue(withTimeout(5000) { queue.saveAndConfirm(snapshot, "editor") })
+            assertEquals(snapshot, InputDraftStore(directory).read(edit))
+            store.write(InputDraftSnapshot(InputDraftMetadata(ordinary, "another draft")))
+            assertTrue(queue.maintainOrphans(setOf(id), emptySet(), emptySet()).isEmpty())
+            val candidates = queue.maintainOrphans(emptySet(), emptySet(), emptySet())
+            assertEquals(listOf(edit), candidates.map { it.key })
+            queue.maintainOrphans(setOf(id), emptySet(), candidates.toSet())
+            assertNotNull(store.read(edit))
+            queue.maintainOrphans(emptySet(), emptySet(), candidates.toSet())
+            assertNull(store.read(edit))
+            assertNotNull(store.read(ordinary))
+        } finally { scope.cancel() }
+    } }
+
     @Test fun endedSubscriberCannotCancelWritesOrResurrectANewOwnersSentInput() = withStore { directory, store -> runBlocking {
         val processScope = CoroutineScope(coroutineContext + SupervisorJob())
         val subscriberScope = CoroutineScope(coroutineContext + SupervisorJob())

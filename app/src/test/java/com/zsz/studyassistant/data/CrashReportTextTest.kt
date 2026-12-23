@@ -4,6 +4,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrashReportTextTest {
+    @Test fun reportExportNameUsesACompactLocalTimestamp() {
+        assertEquals("SARPT-20261223040506.txt", CrashReports.exportFileName(java.time.LocalDateTime.of(2026, 12, 23, 4, 5, 6)))
+    }
     @Test fun legacyReportOnlyKeepsHeaderMetadata() {
         val report = CrashReportText.extract("""
             时间：2026-11-16 12:30:00

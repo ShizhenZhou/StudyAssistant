@@ -977,6 +977,34 @@ private fun DocumentStorageSettings(vm: MainViewModel) {
         }
     }
     vm.documentStorageMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    Spacer(Modifier.height(16.dp))
+    Text(s["inputDraft.orphanTitle"], style = MaterialTheme.typography.titleMedium)
+    Text(s["inputDraft.orphanHint"], style = MaterialTheme.typography.bodySmall)
+    val context = LocalContext.current
+    fun summary(drafts: List<com.zsz.studyassistant.data.OrphanInputDraft>) = s.format("inputDraft.orphanSummary",
+        "n" to drafts.size.toString(), "size" to android.text.format.Formatter.formatFileSize(context, drafts.sumOf { it.bytes }))
+    var confirmed by remember { mutableStateOf<Set<com.zsz.studyassistant.data.OrphanInputDraft>?>(null) }
+    val drafts = vm.orphanInputDrafts
+    drafts?.let { Text(summary(it), style = MaterialTheme.typography.bodySmall) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { vm.inspectOrphanInputDrafts() }, enabled = vm.canInspectDocumentStorage) {
+            Text(s["document.scan"])
+        }
+        OutlinedButton(onClick = { confirmed = drafts?.toSet() },
+            enabled = vm.canInspectDocumentStorage && !drafts.isNullOrEmpty()) {
+            Text(s["document.cleanup"])
+        }
+    }
+    if (vm.orphanInputDraftError) Text(s["document.cleanupFailed"], style = MaterialTheme.typography.bodySmall)
+    confirmed?.let { candidates ->
+        AlertDialog(onDismissRequest = { confirmed = null }, title = { Text(s["inputDraft.orphanTitle"]) },
+            text = { Text(s["inputDraft.orphanConfirm"] + "\n" + summary(candidates.toList())) },
+            confirmButton = { TextButton(onClick = {
+                confirmed = null
+                vm.inspectOrphanInputDrafts(candidates)
+            }) { Text(s["document.cleanup"]) } },
+            dismissButton = { TextButton(onClick = { confirmed = null }) { Text(s["common.cancel"]) } })
+    }
 }
 
 /** Backup management uses a private, validated tree before any picker or database write. */

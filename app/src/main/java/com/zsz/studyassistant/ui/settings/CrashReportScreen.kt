@@ -79,7 +79,7 @@ internal fun CrashReportPage() {
             feedback.show(s["copied"])
         }) { Text(s["copy"]) }
         TextButton(enabled = report != null && !exporting, onClick = {
-            export.launch(CrashLogger.exportFileName().replace("-crash-", "-report-"))
+            export.launch(CrashReports.exportFileName())
         }) { Text(s["export"]) }
     }
     Button(onClick = { openUrl(context, UpdateChecker.REPO_URL + "/issues/new/choose") }) {

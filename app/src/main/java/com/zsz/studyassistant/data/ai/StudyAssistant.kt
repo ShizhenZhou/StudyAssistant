@@ -325,22 +325,7 @@ object StudyAssistant {
         requireKey()
         val accountKey = KeyManager.getApiKey()
         require(accountKey.isNotBlank())
-        val localPrepared = if (messages.any { it.localDocuments.isNotEmpty() })
-            ConversationDocumentUploads.prepare(messages, requireNotNull(documentStore), accountKey, onToolProgress) else messages
-        val original = attachDocuments(localPrepared, documents, accountKey)
         val budget = AiRequestPolicy.budget(task, thinkingEnabled, webEnabled)
-        owner.usedWeb = webEnabled
-        val firstResponse = TimeSource.Monotonic.markNow()
-        var lastProgress: String? = null
-        suspend fun progress(key: String) {
-            if (key == lastProgress) return
-            lastProgress = key
-            onToolProgress?.invoke(key)
-        }
-        fun firstResponseRemaining(): Long = (55_000 - firstResponse.elapsedNow().inWholeMilliseconds)
-            .takeIf { it > 0 } ?: throw SocketTimeoutException("Stream first response timeout")
-        val prepared = AiImageUploads.cache.prepare(original, accountKey, documentStore?.imageReferences,
-            onUpload = { progress("solve.uploadingImages") })
         fun request(input: List<DeepSeekMessage>) = DeepSeekRequest(
             model = model, messages = if (webEnabled) input else input.map { it.copy(reasoningContent = null, serverToolCalls = null) }, maxTokens = budget.tokens,
             stream = true, streamOptions = StreamOptions(includeUsage = true),
@@ -349,6 +334,27 @@ object StudyAssistant {
             tools = if (webEnabled) listOf(DeepSeekTool("deepseek_web_search"), DeepSeekTool("deepseek_read_url")) else null,
             title = if (requestTitle) ConversationTitleOption(true) else null
         )
+        fun preflight(input: List<DeepSeekMessage>, pendingFiles: Int) {
+            val attached = attachDocuments(input, documents, accountKey)
+            if (attached.fileReferenceCount() + pendingFiles > 20) throw DocumentProblem("document.tooMany")
+            ApiClient.checkStreamRequestSize(request(attached.map { it.withoutInlineImages() }))
+        }
+        owner.usedWeb = webEnabled
+        var lastProgress: String? = null
+        suspend fun progress(key: String) {
+            if (key == lastProgress) return
+            lastProgress = key
+            onToolProgress?.invoke(key)
+        }
+        val localPrepared = if (messages.any { it.localDocuments.isNotEmpty() }) {
+            ConversationDocumentUploads.prepare(messages, requireNotNull(documentStore), accountKey, ::progress, ::preflight)
+        } else messages.also { if (it.any(DeepSeekMessage::hasInlineImages)) preflight(it, 0) }
+        val original = attachDocuments(localPrepared, documents, accountKey)
+        val prepared = AiImageUploads.cache.prepare(original, accountKey, documentStore?.imageReferences,
+            onUpload = { progress("solve.uploadingImages") })
+        val firstResponse = TimeSource.Monotonic.markNow()
+        fun firstResponseRemaining(): Long = (55_000 - firstResponse.elapsedNow().inWholeMilliseconds)
+            .takeIf { it > 0 } ?: throw SocketTimeoutException("Stream first response timeout")
         var retriedBeforeSending = false
         suspend fun openOnce(request: DeepSeekRequest, forceConnection: Boolean): Triple<retrofit2.Call<ResponseBody>, ResponseBody, AiStreamAttempt> {
             ApiClient.refreshStreamConnection(documentStore?.context, force = forceConnection)

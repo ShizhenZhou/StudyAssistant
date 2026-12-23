@@ -162,6 +162,8 @@ internal class ConversationDraftStore(private val directory: File) {
             .map { it.removeSuffix(".bak").removeSuffix(".json") }.distinct().sorted().toList()
     }
 
+    fun protectedIds(): Set<QuestionId> = synchronized(lock) { draftIds().toSet() }
+
     private fun <T> scan(transform: (String) -> T): Pair<List<T>, Int> = synchronized(lock) {
         val entries = mutableListOf<T>()
         var unreadable = 0

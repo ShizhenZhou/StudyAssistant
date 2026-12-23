@@ -1,3 +1,9 @@
+v0.7.8.3_Compat
+· 💬 New questions, follow-ups and edited messages scroll to the bottom after sending. Selection actions stay with the selected message.
+· 📎 Attachments and local text are checked before remote uploads. The status bar distinguishes preparation, parsing and waiting for a response.
+· 💾 Edits are saved as drafts before resending. Unlinked drafts can be cleaned up manually, and interrupted manual backups handle partial volumes more safely.
+· 🩺 Diagnostic reports use shorter filenames and include build and WebView information.
+
 v0.7.8.2_Compat
 · 🛠️ Fixed a crash when editing the latest question from the text selection menu.
 · 💾 Unsent edits are restored when reopening a conversation. Editing the first question refreshes the title shown in history.

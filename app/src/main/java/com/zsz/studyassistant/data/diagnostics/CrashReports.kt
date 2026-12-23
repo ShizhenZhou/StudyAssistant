@@ -2,6 +2,11 @@ package com.zsz.studyassistant.data
 
 import android.content.Context
 import android.os.Build
+import android.webkit.WebView
+import com.zsz.studyassistant.BuildConfig
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Local-only report preparation. No network client, account identifier, or automatic upload. */
 object CrashReports {
@@ -9,6 +14,9 @@ object CrashReports {
     private const val SEEN = "last_seen"
     private const val PENDING = "pending_crash"
     private const val INSTALLATION = "crash_installation"
+
+    internal fun exportFileName(now: LocalDateTime = LocalDateTime.now()): String =
+        "SARPT-${now.format(DateTimeFormatter.ofPattern("uuuuMMddHHmmss", Locale.ROOT))}.txt"
 
     fun pending(context: Context): String? {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -33,11 +41,21 @@ object CrashReports {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val crash = CrashLogger.files(context).firstOrNull()
         return buildString {
+            appendLine("StudyAssistant diagnostic report (format 1)")
+            appendLine()
+            appendLine("[Current installation]")
             appendLine("StudyAssistant ${info.versionName} (versionCode ${info.longVersionCode})")
+            appendLine("Distribution: ${BuildConfig.DISTRIBUTION}")
+            appendLine("Build time (UTC epoch ms): ${UpdateChecker.installedBuildTime(context)}")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            Build.SUPPORTED_ABIS.firstOrNull()?.let { appendLine("Primary ABI: $it") }
+            runCatching { WebView.getCurrentWebViewPackage() }.getOrNull()?.let {
+                appendLine("WebView: ${it.packageName} ${it.versionName}")
+            }
+            appendLine()
+            appendLine("[Most recent crash]")
             if (crash != null) {
-                appendLine()
                 val safeReport = CrashLogger.reportFile(crash).takeIf { it.isFile }
                 // Bound both memory and work when reading legacy local crash logs.
                 val raw = (safeReport ?: crash).reader(Charsets.UTF_8).use { reader ->
@@ -51,7 +69,7 @@ object CrashReports {
                     String(chars, 0, size)
                 }
                 appendLine(if (safeReport != null) raw else CrashReportText.extract(raw))
-            }
+            } else appendLine("No crash recorded.")
         }.trim()
     }
 }

@@ -1947,9 +1947,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var documentStorageMessage by mutableStateOf<String?>(null)
         private set
+    internal var orphanInputDrafts by mutableStateOf<List<com.zsz.studyassistant.data.OrphanInputDraft>?>(null)
+        private set
+    internal var orphanInputDraftError by mutableStateOf(false)
+        private set
     val canInspectDocumentStorage: Boolean
         get() = !(dataBusy || busy || reviewBusy || saving || saveOperations > 0 || retryingHistoryWrites ||
-            activeDraft != null || editingSentMessage || ordinaryInputDraft.restoring ||
+            activeDraft != null || editingSentMessage || preparingInputImages || ordinaryInputDraft.restoring ||
             solveInputDraft.importingImages || solveInputDraft.importingDocuments ||
             preparedBackup != null || preparedExport != null)
 
@@ -1979,6 +1983,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             catch (_: Exception) {
                 documentStorageMessage = com.zsz.studyassistant.ui.stringsFor(uiLang)["document.cleanupFailed"]
             } finally { dataBusy = false }
+        }
+    }
+
+    internal fun inspectOrphanInputDrafts(confirmed: Set<com.zsz.studyassistant.data.OrphanInputDraft> = emptySet()) {
+        if (!canInspectDocumentStorage) return
+        dataBusy = true
+        orphanInputDraftError = false
+        viewModelScope.launch {
+            try {
+                orphanInputDrafts = dataMaintenanceMutex.withLock {
+                    solveSessionWriteMutex.withLock {
+                        requireNoPendingSaves()
+                        val recovering = conversationDrafts.protectedIds()
+                        AppDatabase.get(getApplication()).withWriteTransaction {
+                            val protected = dao.allQuestionIdsOnce().toSet() + dao.allSessionIdsOnce() + recovering +
+                                listOfNotNull(sessionRecordBinding.id, savedQuestionId)
+                            inputDrafts.maintainOrphans(protected,
+                                setOfNotNull(ordinaryInputDraft.storageKey, solveInputDraft.storageKey), confirmed)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { orphanInputDraftError = true }
+            finally { dataBusy = false }
         }
     }
 
@@ -2414,9 +2442,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     /** Admit one send. Keep the editable draft intact until its images are ready. */
-    private fun withEncodedImages(images: List<ByteArray>, submit: (List<String>) -> Boolean): Boolean {
+    private fun withEncodedImages(images: List<ByteArray>, prepare: (suspend () -> Boolean)? = null,
+                                  submit: (List<String>) -> Boolean): Boolean {
         if (preparingInputImages || busy || dataBusy) return false
-        if (images.isEmpty()) return submit(emptyList())
+        if (images.isEmpty() && prepare == null) return submit(emptyList())
         val binding = sessionRecordBinding
         val input = solveInputDraft
         val sequence = callSeq
@@ -2424,7 +2453,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val sources = images.toList()
         val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val encoded = try {
-                encodeInputImages(sources)
+                if (prepare?.invoke() == false) return@launch
+                if (!current()) return@launch
+                if (sources.isEmpty()) emptyList() else encodeInputImages(sources)
             } catch (_: OutOfMemoryError) {
                 if (current()) error = com.zsz.studyassistant.ui.stringsFor(uiLang)["inputDraft.imageEncodingFailed"]
                 return@launch
@@ -2496,7 +2527,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 直接提问：文字 + 可选多张图，作为一条问题解答 */
     fun solveDirect(text: String, images: List<ByteArray>, documents: List<com.zsz.studyassistant.data.ConversationDocument> = emptyList(),
                     format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat(),
-                    ocrCorrections: List<String?> = emptyList()): Boolean {
+                    ocrCorrections: List<String?> = emptyList(), onSubmitted: () -> Unit = {}): Boolean {
         if (!solveInputDraft.editable) return false
         if (busy || dataBusy || (text.isBlank() && images.isEmpty() && documents.isEmpty())) return false
         if (documents.size > 20) { error = com.zsz.studyassistant.ui.stringsFor(uiLang)["document.tooMany"]; return false }
@@ -2521,6 +2552,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 addItem("assistant", result.withHint(com.zsz.studyassistant.ui.stringsFor(uiLang)))
             }, prompt = prompt)
             acceptedInput?.let(::acceptInputDraft)
+            onSubmitted()
             true
         }
     }
@@ -2538,6 +2570,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun restoreSentEdit(id: QuestionId, ordinary: com.zsz.studyassistant.ui.SolveInputDraft) {
         val storage = InputDraftStore.editKey(id)
+        val owner = inputDrafts.ownerOf(storage)
         val snapshot = try {
             inputDrafts.read(storage)
         } catch (e: CancellationException) { throw e }
@@ -2546,7 +2579,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val target = snapshot?.metadata?.editTarget ?: return
         if (ordinaryInputDraft !== ordinary || !canEditSentMessage(target.messageKey)) return
         val item = chatItems.getOrNull(lastEditableSentMessage(target.messageKey) ?: return) ?: return
-        if (target.revision != item.sentInput?.editRevision) return
+        val revision = item.sentInput?.editRevision
+        if (target.revision != revision) {
+            if (revision != null && persistence.hasSavedEdit(id, savedQuestionId != null, target.messageKey, revision) &&
+                ordinaryInputDraft === ordinary && !editingSentMessage) {
+                inputDrafts.clearRestored(storage, owner)
+            }
+            return
+        }
         val draft = com.zsz.studyassistant.ui.SolveInputDraft(storage, target)
         draft.restore(snapshot)
         activateSentEdit(target.messageKey, draft)
@@ -2618,7 +2658,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                      excludedDocumentHashes: Set<String> = emptySet(),
                      format: com.zsz.studyassistant.data.InputFormat = com.zsz.studyassistant.data.InputFormat(),
                      quoteFormat: com.zsz.studyassistant.data.InputFormat? = null,
-                     ocrCorrections: List<String?> = emptyList()): Boolean {
+                     ocrCorrections: List<String?> = emptyList(), onSubmitted: () -> Unit = {}): Boolean {
         if (busy || dataBusy || !solveInputDraft.editable) return false
         if (streamInterrupted && !editingSentMessage) {
             error = com.zsz.studyassistant.ui.stringsFor(uiLang)["draft.resolveFirst"]
@@ -2641,7 +2681,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val sentText = sentInputText(text, corrections)
         val sentInput = com.zsz.studyassistant.data.SentInputMetadata(text.length, corrections,
             editRevision = edit?.let { java.util.UUID.randomUUID().toString() })
-        return withEncodedImages(if (lockedImages == null) images else emptyList()) { encoded ->
+        val prepare: (suspend () -> Boolean)? = if (edit != null && acceptedInput.storageKey != null) suspend {
+            val snapshot = acceptedInput.snapshot()
+            snapshot != null && inputDrafts.saveAndConfirm(snapshot, acceptedInput.id)
+        } else null
+        return withEncodedImages(if (lockedImages == null) images else emptyList(), prepare) { encoded ->
             if (edit != null && (sentMessageEdit !== edit || lastEditableSentMessage(edit.key) != editIndex ||
                     chatItems.getOrNull(checkNotNull(editIndex)) !== original)) return@withEncodedImages false
             // Store the complete quote in the existing message body, so retries, history,
@@ -2680,6 +2724,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sentEditObserver?.cancel()
                 sentMessageEdit = null
                 saveSessionOnExit()
+                val id = sessionRecordBinding.id
+                val key = acceptedInput.storageKey
+                val useNotebook = (savedQuestionId != null && !isDeleted) || sessionRecordBinding.saving
+                if (id != null && key != null && edit != null) viewModelScope.launch {
+                    if (persistence.hasSavedEdit(id, useNotebook, edit.key, checkNotNull(sentInput.editRevision))) {
+                        inputDrafts.clear(key, acceptedInput.id)
+                    }
+                }
             }
             val model = if (isPhoto || gradeMode || images.isNotEmpty()) StudyAssistant.MODEL_VISION else StudyAssistant.MODEL_TEXT
             if (initial) {
@@ -2690,7 +2742,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 runCall(model, onDone = { applyRecoveredReply("followup", it) }, prompt = prompt)
             }
-            acceptInputDraft(acceptedInput)
+            if (edit == null) acceptInputDraft(acceptedInput)
+            onSubmitted()
             true
         }
     }

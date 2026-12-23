@@ -78,6 +78,7 @@ jobs:
         env:
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
           RELEASE_DISTRIBUTION: ${{ inputs.release_distribution }}
+          SA_MAPPING_RECIPIENT_CERT: ${{ vars.SA_MAPPING_RECIPIENT_CERT }}
         run: python3 -B tools/ci-release.py
       - uses: actions/upload-artifact@v7.0.2
         if: github.ref == 'refs/heads/main' || inputs.release_channel == 'beta'
@@ -86,6 +87,7 @@ jobs:
           path: |
             app/build/release-candidate/*-candidate.apk
             app/build/release-candidate/release-manifest.json
+            app/build/release-candidate/*.cms
           if-no-files-found: error
           retention-days: 30
       - name: Upload development build

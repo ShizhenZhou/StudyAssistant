@@ -2,6 +2,7 @@ package com.zsz.studyassistant.data
 
 import android.content.Context
 import androidx.compose.runtime.*
+import com.zsz.studyassistant.ChatItem
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,6 +66,22 @@ internal class ConversationPersistence(
         save.history?.let { queueHistory(it, create = false) }
         save.notebook?.let(::queueNotebookSave)
     }
+
+    suspend fun hasSavedEdit(id: QuestionId, useNotebook: Boolean, key: String, revision: String): Boolean =
+        writeMutex.withLock {
+            try {
+                val row = if (useNotebook) dao.heavyOnce(id)?.takeUnless { it.deleted }?.conversationJson
+                    else dao.solveSessionOnce(id)?.conversationJson
+                if (row == null) return@withLock false
+                withContext(Dispatchers.Default) {
+                    json.decodeFromString<List<ChatItem>>(row).any {
+                        it.messageKey == key && it.sentInput?.editRevision == revision
+                    }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { false }
+            catch (_: OutOfMemoryError) { false }
+        }
 
     suspend fun cleanupCompletedDrafts(
         drafts: ConversationDraftPersistence,

@@ -237,6 +237,10 @@ fun SolveScreen(
     // 一键回到顶部 / 滚到底部：每次自增向 WebView 发一次信号
     var scrollTopTick by remember { mutableIntStateOf(0) }
     var scrollBottomTick by remember { mutableIntStateOf(0) }
+    fun finishSubmittedMessage() {
+        closeComposer()
+        scrollBottomTick++
+    }
     var returnQuoteTick by remember { mutableIntStateOf(0) }
     var clearQuoteHighlightTick by remember { mutableIntStateOf(0) }
     var conversationBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -977,8 +981,9 @@ fun SolveScreen(
                             Button(
                                 onClick = {
                                     val requestImages = draft.attachments.mapNotNull(draft.images::get)
-                                    if (vm.solveDirect(draft.text.trim(), requestImages, documents = draft.documents,
-                                            format = draft.requestFormat(), ocrCorrections = draft.imageCorrections())) closeComposer()
+                                    vm.solveDirect(draft.text.trim(), requestImages, documents = draft.documents,
+                                        format = draft.requestFormat(), ocrCorrections = draft.imageCorrections(),
+                                        onSubmitted = ::finishSubmittedMessage)
                                 },
                                 enabled = !vm.dataBusy && !importingAttachments &&
                                     (draft.text.isNotBlank() || selectedImages.isNotEmpty() || draft.documents.isNotEmpty()),
@@ -1239,10 +1244,10 @@ fun SolveScreen(
                     onPickImages = ::pickImages,
                     onSend = {
                         val requestImages = draft.attachments.mapNotNull(draft.images::get)
-                        if (vm.sendFollowUp(draft.text.trim(), requestImages, draft.quote?.text, draft.quote?.anchor,
+                        vm.sendFollowUp(draft.text.trim(), requestImages, draft.quote?.text, draft.quote?.anchor,
                                 documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes,
                                 format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat,
-                                ocrCorrections = draft.imageCorrections())) closeComposer()
+                                ocrCorrections = draft.imageCorrections(), onSubmitted = ::finishSubmittedMessage)
                     },
                     busy = vm.busy || vm.dataBusy || importingAttachments,
                     hint = s["solve.followUpHint"],

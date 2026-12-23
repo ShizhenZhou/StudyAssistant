@@ -13,19 +13,27 @@
 個人自用安卓學習工具，用於拍照/圖文提問、AI 解答、錯題整理與複習，無賬號體系或自有服務器。
 由 zsz 開發，DeepSeek 與 GPT 輔助編寫。
 
-> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.8.2_Compat（versionCode 162）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
+> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.8.3_Compat（versionCode 163）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
 
 [Study Assistant · README](../readme/README.zh-TW.md)
 
 ## 下載 APK
 
 - **Android 16+** · [下載最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下載相容版本 v0.7.8.2_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
+- **Android 9–15** · [下載相容版本 v0.7.8.3_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
 
 [所有歷史版本](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 版本記錄
 
+
+### v0.7.8.3_Compat
+
+- 💬 傳送首則提問、追問或編輯後的訊息時自動捲動到底部，修正選取文字的操作偶爾套用到其他訊息的問題。
+- 📎 先檢查附件和本機文字，再上傳遠端檔案。底部工具列分別顯示準備、解析和等待回應。
+- 💾 編輯後重送前先儲存草稿，可手動清理失去歸屬的草稿，並改善手動分卷備份中斷後的殘卷清理。
+- 🩺 簡化診斷報告檔名，補充建置和 WebView 資訊。
+- 📌 `versionCode` **163**.
 
 ### v0.7.8.2_Compat
 

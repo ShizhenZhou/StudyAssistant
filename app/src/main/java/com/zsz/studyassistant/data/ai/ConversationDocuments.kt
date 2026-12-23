@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -209,16 +210,20 @@ class DocumentStore(context: Context) {
 /** Private persistent remote references; originals and conversation metadata remain unchanged. */
 internal object ConversationDocumentUploads {
     private val lock = Mutex()
+    private data class Upload(val document: ConversationDocument, val file: File, val originalVerified: Boolean)
 
     suspend fun prepare(messages: List<DeepSeekMessage>, store: DocumentStore, key: String,
-        onProgress: (suspend (String) -> Unit)?): List<DeepSeekMessage> = lock.withLock {
+        onProgress: (suspend (String) -> Unit)?, preflight: (List<DeepSeekMessage>, Int) -> Unit): List<DeepSeekMessage> = lock.withLock {
         val count = messages.sumOf { it.localDocuments.size }
         if (count > 20) throw DocumentProblem("document.tooMany")
+        onProgress?.invoke("document.preparing")
+        val scope = aiAccountScope(key)
+        val purpose = DocumentRecognition.TEXT_AND_FIGURES
         var extractedCharacters = 0L
-        messages.map { message ->
-            if (message.localDocuments.isEmpty()) return@map message
+        val prepared = messages.map { message ->
+            if (message.localDocuments.isEmpty()) return@map message to emptyList<Upload>()
             require(message.role == "user")
-            val references = mutableListOf<RemoteAiFile>()
+            val uploads = mutableListOf<Upload>()
             val textParts = mutableListOf<String>()
             for (document in message.localDocuments) {
                 val coroutine = currentCoroutineContext()
@@ -235,40 +240,15 @@ internal object ConversationDocumentUploads {
                     if (extractedCharacters > LocalDocumentText.MAX_TEXT_CHARS) throw DocumentProblem("document.textTooLarge")
                     continue
                 }
-                val scope = aiAccountScope(key)
-                val purpose = DocumentRecognition.TEXT_AND_FIGURES
-                val now = System.currentTimeMillis() / 1000
-                val cacheKey = document.requestKey
-                val reference = store.referenceCache.find(scope, cacheKey, purpose.wireValue, now) ?: run {
+                val cached = store.referenceCache.find(scope, document.requestKey, purpose.wireValue,
+                    System.currentTimeMillis() / 1000)
+                if (cached == null) {
                     if (DocumentStore.hash(file) { coroutine.ensureActive() } != document.sha256) throw DocumentProblem("document.damaged")
-                    var selected: File? = null
-                    try {
-                        val uploadFile = if (document.pages != null) {
-                            require(store.selectionDirectory.isDirectory || store.selectionDirectory.mkdirs())
-                            File.createTempFile("selected-", ".pdf", store.selectionDirectory).also {
-                                selected = it
-                                PdfDocumentSelection.writeSelected(store.context, file, document.pages, it) { coroutine.ensureActive() }
-                            }
-                        } else file
-                        coroutine.ensureActive()
-                        onProgress?.invoke("document.uploading")
-                        // Persist the marker only after local processing succeeds, before the paid request.
-                        store.referenceCache.begin(scope, cacheKey, purpose.wireValue, now)
-                        val remote = try {
-                            AiFileSession(ApiClient.files, ApiClient.ocr, key)
-                                .uploadDocument(uploadFile, purpose = purpose, filename = document.name)
-                        } catch (failure: DocumentProblem) {
-                            if (failure.uploadRejected) store.referenceCache.invalidate(scope, setOf(cacheKey),
-                                System.currentTimeMillis() / 1000)
-                            throw failure
-                        }
-                        store.referenceCache.complete(scope, cacheKey, purpose.wireValue, remote,
-                            System.currentTimeMillis() / 1000)
-                        coroutine.ensureActive()
-                        remote
-                    } finally { selected?.delete() }
+                    document.pages?.let { pages ->
+                        if (pages.max() >= PdfDocumentSelection.pageCount(file)) throw DocumentProblem("document.invalidSelection")
+                    }
                 }
-                references += reference
+                uploads += Upload(document, file, originalVerified = cached == null)
             }
             val content = if (textParts.isEmpty()) message.content else {
                 val existing = (message.content as? JsonArray)?.toList() ?: listOf(buildJsonObject {
@@ -276,8 +256,50 @@ internal object ConversationDocumentUploads {
                 })
                 JsonArray(existing + textParts.map { text -> buildJsonObject { put("type", "text"); put("text", text) } })
             }
-            attachDocuments(listOf(message.copy(content = content, localDocuments = emptyList())), references, key).single()
+            message.copy(content = content, localDocuments = emptyList()) to uploads
         }
+        preflight(prepared.map { it.first }, prepared.sumOf { it.second.size })
+        suspend fun resolve(upload: Upload): RemoteAiFile {
+            val (document, file, originalVerified) = upload
+            val coroutine = currentCoroutineContext()
+            coroutine.ensureActive()
+            val cacheKey = document.requestKey
+            store.referenceCache.find(scope, cacheKey, purpose.wireValue, System.currentTimeMillis() / 1000)?.let { return it }
+            if (!originalVerified && DocumentStore.hash(file) { coroutine.ensureActive() } != document.sha256)
+                throw DocumentProblem("document.damaged")
+            var selected: File? = null
+            try {
+                val uploadFile = if (document.pages != null) {
+                    require(store.selectionDirectory.isDirectory || store.selectionDirectory.mkdirs())
+                    File.createTempFile("selected-", ".pdf", store.selectionDirectory).also {
+                        selected = it
+                        PdfDocumentSelection.writeSelected(store.context, file, document.pages, it) { coroutine.ensureActive() }
+                    }
+                } else file
+                coroutine.ensureActive()
+                onProgress?.invoke("document.uploading")
+                // Keep the uncertainty marker for paid requests with an ambiguous outcome.
+                store.referenceCache.begin(scope, cacheKey, purpose.wireValue, System.currentTimeMillis() / 1000)
+                val remote = try {
+                    AiFileSession(ApiClient.files, ApiClient.ocr, key)
+                        .uploadDocument(uploadFile, purpose = purpose, filename = document.name)
+                } catch (failure: DocumentProblem) {
+                    if (failure.uploadRejected) store.referenceCache.invalidate(scope, setOf(cacheKey),
+                        System.currentTimeMillis() / 1000)
+                    throw failure
+                }
+                store.referenceCache.complete(scope, cacheKey, purpose.wireValue, remote, System.currentTimeMillis() / 1000)
+                coroutine.ensureActive()
+                return remote
+            } finally { selected?.delete() }
+        }
+        // Keep each upload's existing call timeout and limit the full remote preparation phase.
+        withTimeoutOrNull(8 * 60_000L) {
+            prepared.map { (message, uploads) ->
+                val references = uploads.map { resolve(it) }
+                attachDocuments(listOf(message), references, key).single()
+            }
+        } ?: throw DocumentProblem("document.preparationTimeout")
     }
 
     suspend fun invalidate(messages: List<DeepSeekMessage>, key: String, store: DocumentStore) = lock.withLock {

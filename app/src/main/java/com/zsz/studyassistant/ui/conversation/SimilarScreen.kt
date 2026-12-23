@@ -351,6 +351,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
                                 keyboard?.hide()
                                 if (input == text) input = ""
                                 selectedImages = selectedImages.filterNot { it in images }
+                                scrollBottomTick++
                             }, onFailure = { feedback.show(it) })
                         }
                     },

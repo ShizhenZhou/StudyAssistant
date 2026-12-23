@@ -229,15 +229,16 @@ internal fun decodeOcrResult(body: ResponseBody, checkActive: () -> Unit = {}): 
     return result.copy(pages = result.pages.sortedBy { it.index })
 }
 
+internal fun List<DeepSeekMessage>.fileReferenceCount(): Int = sumOf { message ->
+    (message.content as? JsonArray)?.count { (it as? JsonObject)?.get("type") == JsonPrimitive("file") } ?: 0
+}
+
 /** Prepared only at request time; persisted conversations must retain their original document. */
 internal fun attachDocuments(messages: List<DeepSeekMessage>, references: List<RemoteAiFile>,
     key: String, now: Long = System.currentTimeMillis() / 1000): List<DeepSeekMessage> {
     if (references.isEmpty()) return messages
     references.forEach { it.checkUsable(key, now) }
-    val existing = messages.sumOf { message -> (message.content as? JsonArray)?.count {
-        (it as? JsonObject)?.get("type") == JsonPrimitive("file")
-    } ?: 0 }
-    require(existing + references.size <= 20) { "At most 20 file references per request" }
+    require(messages.fileReferenceCount() + references.size <= 20) { "At most 20 file references per request" }
     require(messages.lastOrNull()?.role == "user") { "Documents require a user message" }
     val last = messages.last()
     val parts = when (val content = last.content) {

@@ -35,6 +35,10 @@ internal class ConversationDraftPersistence(
         return withContext(Dispatchers.IO) { store.read(id) }
     }
     suspend fun summaries() = withContext(Dispatchers.IO) { store.summaries() }
+    suspend fun protectedIds(): Set<QuestionId> {
+        queue.awaitIdle()
+        return withContext(Dispatchers.IO) { store.protectedIds() }
+    }
     suspend fun clear(id: QuestionId, generation: String) = withContext(NonCancellable + Dispatchers.IO) {
         store.clear(id, generation)
     }

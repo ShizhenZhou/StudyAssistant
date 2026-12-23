@@ -6,6 +6,17 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 class BackupStreamCopyTest {
+    @Test fun checksThatAnInterruptedVolumeContainsOnlyTheWrittenPrefix() {
+        val original = ByteArray(150_000) { (it % 251).toByte() }
+        val count = 70_001
+        val partial = original.copyOf(count)
+        fun matches(candidate: ByteArray) = BackupStreamCopy.matchesPrefix(
+            ByteArrayInputStream(candidate), ByteArrayInputStream(original), count.toLong())
+        assertTrue(matches(partial))
+        assertFalse(matches(original))
+        partial[count - 1] = 0
+        assertFalse(matches(partial))
+    }
     @Test fun verifiesExactBytesAcrossChunks() {
         val bytes = ByteArray(200_123) { (it % 251).toByte() }
         val out = ByteArrayOutputStream()

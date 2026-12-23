@@ -140,10 +140,13 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
         }
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            if (activeSelectionMode !== mode) return true
+            val messageKey = selectedMessageKey
             if (item.itemId == android.R.id.selectAll) {
                 // Select this message's text, not the entire conversation and hidden controls.
-                evaluateJavascript("window.dshSelectMessageText && window.dshSelectMessageText();") { result ->
-                    if (result != "true") delegate.onActionItemClicked(mode, item)
+                evaluateJavascript("window.dshSelectMessageText && window.dshSelectMessageText(${JSONObject.quote(messageKey)});") { result ->
+                    if (result != "true" && activeSelectionMode === mode && selectedMessageKey == messageKey)
+                        delegate.onActionItemClicked(mode, item)
                 }
                 return true
             }
@@ -158,13 +161,14 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
             if (quoting && !quoteEnabled) return true
             // Read before finishing ActionMode: finishing first collapses Chromium's selection.
             evaluateJavascript("window.dshSelectedText ? window.dshSelectedText() : null;") { result ->
+                if (activeSelectionMode !== mode || selectedMessageKey != messageKey) return@evaluateJavascript
                 val selected = runCatching { JSONObject(result) }.getOrNull()
                 val text = selected?.optString("text").orEmpty()
+                val key = selected?.optString("messageKey").orEmpty()
+                if (messageKey.isNotEmpty() && key != messageKey) return@evaluateJavascript
                 if (editing) {
-                    val key = selected?.optString("messageKey").orEmpty()
-                    if (activeSelectionMode === mode && text.isNotBlank() && key == editableMessageKey) {
+                    if (text.isNotBlank() && key == editableMessageKey) {
                         mode.finish()
-                        evaluateJavascript("window.getSelection().removeAllRanges();", null)
                         onEditMessage(key)
                     }
                 } else if (text.isNotBlank()) {
@@ -178,7 +182,6 @@ internal open class ConversationTextSelection(context: Context) : WebView(contex
                             .setPrimaryClip(ClipData.newPlainText(null, text))
                     }
                     mode.finish()
-                    evaluateJavascript("window.getSelection().removeAllRanges();", null)
                 } else {
                     if (quoting || bookmarking || findingPdf) Toast.makeText(context, selectionHint, Toast.LENGTH_SHORT).show()
                     else delegate.onActionItemClicked(mode, item)

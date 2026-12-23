@@ -16,7 +16,7 @@ Developed by zsz with assistance from DeepSeek and GPT.
 ## Download the APK
 
 - **Android 16+** · [Download the latest stable release](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [Download the compatible release (v0.7.8.2_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.2_Compat)
+- **Android 9–15** · [Download the compatible release (v0.7.8.3_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
 - [Compatibility notes and history](../compatible/README.en.md)
 
 This entry is shared by both distributions. The technical details and history below describe mainline; see the compatibility notes above for its platform range and separate history.
@@ -62,6 +62,14 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 
 ## Version history
 
+
+### v0.7.8.3
+
+- 💬 New questions, follow-ups and edited messages scroll to the bottom after sending. Selection actions stay with the selected message.
+- 📎 Attachments and local text are checked before remote uploads. The status bar distinguishes preparation, parsing and waiting for a response.
+- 💾 Edits are saved as drafts before resending. Unlinked drafts can be cleaned up manually, and interrupted manual backups handle partial volumes more safely.
+- 🩺 Diagnostic reports use shorter filenames and include build and WebView information.
+- 📌 `versionCode` **163**.
 
 ### v0.7.8.2
 

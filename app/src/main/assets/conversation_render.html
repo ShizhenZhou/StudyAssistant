@@ -299,9 +299,9 @@ window.dshScrollToBottom = function(){
   if(window.dshClearQuoteJump) window.dshClearQuoteJump();
   following = true;
   userForcedFollow = true;   // 显式要求跟随：思考结束的自动跳转要给这条让路（见 renderMessages）
+  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
   var max = bottomY(), startY = window.scrollY || 0;
   if(max - startY <= 1) return;
-  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
   var t0 = performance.now();
   var dur = Math.min(600, Math.max(240, (max - startY) * 0.22));
   function step(now){
@@ -309,7 +309,7 @@ window.dshScrollToBottom = function(){
     var eased = 1 - Math.pow(1 - p, 3);
     window.scrollTo(0, Math.round(startY + (max - startY) * eased));
     if(p < 1){ scrollTopAnim = requestAnimationFrame(step); }
-    else { scrollTopAnim = null; window.scrollTo(0, max); }
+    else { scrollTopAnim = null; window.scrollTo(0, bottomY()); requestFollowTick(); }
   }
   scrollTopAnim = requestAnimationFrame(step);
 };
@@ -398,9 +398,11 @@ function selectionInMessage(){
   if(!bubble) return null;
   return {range:range, scope:start, bubble:bubble};
 }
-window.dshSelectMessageText = function(){
+window.dshSelectMessageText = function(expectedKey){
   var selected = selectionInMessage();
-  if(!selected) return false;
+  if(!selected) return !!expectedKey;
+  var source = messageSources[Number(selected.bubble.dataset.idx)];
+  if(expectedKey && (!source || source.messageKey !== expectedKey)) return true;
   var range = document.createRange(); range.selectNodeContents(selected.scope);
   var selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
   return true;
@@ -650,7 +652,10 @@ document.addEventListener('visibilitychange', function(){
   else requestFollowTick();
 });
 requestFollowTick();
-document.addEventListener('touchstart', function(){ touching = true; }, {passive:true});
+document.addEventListener('touchstart', function(){
+  touching = true;
+  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+}, {passive:true});
 document.addEventListener('touchend', function(){
   setTimeout(function(){
     touching = false;
@@ -1103,7 +1108,7 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, accent){
     var jIdx = pendingJumpIdx; pendingJumpIdx = null;
     if(!userForcedFollow) setTimeout(function(){
       try{
-        if(window.dshQuoteJumpActive && window.dshQuoteJumpActive()) return;
+        if(userForcedFollow || (window.dshQuoteJumpActive && window.dshQuoteJumpActive())) return;
         var el = out.querySelector('.bubble[data-idx="'+jIdx+'"]');
         if(!el) return;
         // 思考块折叠状态下没有 .thinkbody（或高度为 0）→ 回退成"滚到气泡顶部"，

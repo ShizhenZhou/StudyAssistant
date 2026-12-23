@@ -16,7 +16,7 @@ import local_checks
 import release
 import apk_delta
 import apk_archive_delta
-from release_common import (COMPAT_BRANCH, apk_identity, apk_payload, extract_candidate,
+from release_common import (COMPAT_BRANCH, MAPPING_ARTIFACT, apk_identity, apk_payload, extract_candidate,
                             release_branch_allowed, release_tag, version_from_tag, sha256, validate_manifest)
 
 
@@ -482,15 +482,23 @@ class DeliveryTest(unittest.TestCase):
                 z.writestr("classes.dex", b"synthetic, not installable")
             value = self.manifest()
             value.update(candidateSha256=sha256(apk), payloadSha256=apk_payload(apk)[0])
-            def archive(manifest):
+            def archive(manifest, mapping=None):
                 out = io.BytesIO()
                 with zipfile.ZipFile(out, "w") as z:
                     z.writestr("release-manifest.json", json.dumps(manifest))
                     z.writestr(manifest["candidate"], apk.read_bytes())
+                    if mapping is not None:
+                        z.writestr(MAPPING_ARTIFACT, mapping)
                 return out.getvalue()
             self.assertEqual(value, extract_candidate(archive(value), p / "ok")[0])
             bad = dict(value, candidateSha256="f"*64)
             with self.assertRaises(ValueError): extract_candidate(archive(bad), p / "bad")
+            mapping = b"synthetic encrypted mapping"
+            mapped = dict(value, mappingSha256=hashlib.sha256(mapping).hexdigest(), mappingPlainSha256="a" * 64)
+            self.assertEqual(mapped, extract_candidate(archive(mapped, mapping), p / "mapped")[0])
+            self.assertEqual(mapping, (p / "mapped" / MAPPING_ARTIFACT).read_bytes())
+            for invalid in (archive(value, mapping), archive(mapped), archive(mapped, b"changed")):
+                with self.assertRaises(ValueError): extract_candidate(invalid, p / "invalid")
 
     def test_later_build_failure_cannot_reuse_an_old_success(self):
         jobs = [dict(id=1, name="build", conclusion="success"),

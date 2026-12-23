@@ -24,7 +24,7 @@ from urllib.request import HTTPRedirectHandler, build_opener
 import apk_delta
 import apk_archive_delta
 from distribution_config import source_distribution
-from release_common import (VERSION, COMPAT_BRANCH, apk_identity, apk_payload, apk_distribution,
+from release_common import (VERSION, COMPAT_BRANCH, MAPPING_ARTIFACT, apk_identity, apk_payload, apk_distribution,
                             distribution_identity, release_branch_allowed, release_tags, version_from_tag, extract_candidate, numeric_version, sha256, validate_manifest)
 from verification import (make_plan, validate_ci_evidence,
                           validate_promotion, pre_main_gate)
@@ -1060,7 +1060,10 @@ class Release:
                 if (previous_state.get("commit") == commit and previous_state.get("runId") == run_id and
                     previous_state.get("artifactId") == artifact["id"] and previous_state.get("manifestSha256") == sha256(cache)):
                     candidate = work / previous["candidate"]
-                    if candidate.exists() and sha256(candidate) == previous["candidateSha256"]:
+                    mapping = work / MAPPING_ARTIFACT
+                    mapping_ok = ("mappingSha256" not in previous or
+                                  (mapping.is_file() and not mapping.is_symlink() and sha256(mapping) == previous["mappingSha256"]))
+                    if mapping_ok and candidate.exists() and sha256(candidate) == previous["candidateSha256"]:
                         manifest = previous
         if manifest is None:
             data = self.github.download(artifact["archive_download_url"])
@@ -1149,6 +1152,16 @@ class Release:
                 signed = public_path
             self.signed_identity(signed, manifest)
             self.state.update(signedPath=str(signed.relative_to(self.root)), signedSha256=sha256(signed), phase="signed")
+            self.save()
+        if "mappingSha256" in manifest:
+            mapping = (work / MAPPING_ARTIFACT).read_bytes()
+            if hashlib.sha256(mapping).hexdigest() != manifest["mappingSha256"]:
+                raise ReleaseError("Local encrypted R8 mapping changed.")
+            archive = self.root / "history_apk" / "mappings" / f"{signed.stem}-{run_id}"
+            archive_verified_asset(archive / MAPPING_ARTIFACT, mapping)
+            provenance = dict(**manifest, runId=run_id, apk=signed.name, signedSha256=self.state["signedSha256"])
+            archive_verified_asset(archive / "identity.json", (json.dumps(provenance, indent=2) + "\n").encode("utf-8"))
+            self.state["archivedMapping"] = str((archive / MAPPING_ARTIFACT).relative_to(self.root))
             self.save()
         self.prepare_deltas(signed, manifest)
         return dict(version=manifest["version"], commit=commit, runId=run_id, phase=self.state.get("phase"), apk=signed.name,

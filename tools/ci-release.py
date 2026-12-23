@@ -6,10 +6,25 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-from release_common import apk_identity, apk_payload, apk_distribution, release_branch_allowed, sha256, validate_manifest
+import tempfile
+from release_common import MAPPING_ARTIFACT, apk_identity, apk_payload, apk_distribution, release_branch_allowed, sha256, validate_manifest
 from distribution_config import source_distribution, build_flavor
 
 ROOT = Path(__file__).resolve().parents[1]
+
+def encrypt_mapping(source, target, public_cert):
+    if not source.is_file() or source.stat().st_size == 0:
+        raise RuntimeError("R8 mapping is missing or empty")
+    with tempfile.TemporaryDirectory() as temp:
+        recipient = Path(temp) / "recipient.pem"
+        recipient.write_text(public_cert, encoding="ascii")
+        envelope = Path(temp) / MAPPING_ARTIFACT
+        subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes-256-gcm", "-outform", "DER",
+                        "-in", str(source), "-out", str(envelope), "-recip", str(recipient),
+                        "-keyopt", "rsa_padding_mode:oaep", "-keyopt", "rsa_oaep_md:sha256"], check=True)
+        shutil.copyfile(envelope, target)
+    return dict(mappingSha256=sha256(target), mappingPlainSha256=sha256(source))
+
 def main():
     ref = os.environ.get("GITHUB_REF")
     distribution = os.environ.get("RELEASE_DISTRIBUTION", "main")
@@ -38,9 +53,16 @@ def main():
     manifest = dict(schema=3, **identity, commit=os.environ["GITHUB_SHA"], buildUtc=stamp,
         candidate=f"StudyAssistant-{identity['version']}-{stamp}-candidate.apk",
         candidateSha256=sha256(source), payloadSha256=payload, expectedSigner=cert)
-    validate_manifest(manifest)
     folder = ROOT / "app/build/release-candidate"
     folder.mkdir(parents=True, exist_ok=True)
+    (folder / MAPPING_ARTIFACT).unlink(missing_ok=True)
+    public_cert = os.environ.get("SA_MAPPING_RECIPIENT_CERT", "").strip()
+    if public_cert:
+        mapping = ROOT / f"app/build/outputs/mapping/{flavor}Release/mapping.txt"
+        manifest.update(encrypt_mapping(mapping, folder / MAPPING_ARTIFACT, public_cert))
+    else:
+        print("::notice::R8 mapping archive skipped because SA_MAPPING_RECIPIENT_CERT is unset.")
+    validate_manifest(manifest)
     shutil.copyfile(source, folder / manifest["candidate"])
     (folder / "release-manifest.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(manifest))

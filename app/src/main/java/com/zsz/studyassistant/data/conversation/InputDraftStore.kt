@@ -36,6 +36,7 @@ internal data class InputDraftSnapshot(val metadata: InputDraftMetadata, val ima
     val empty: Boolean get() = metadata.editTarget == null && metadata.text.isEmpty() && metadata.quote == null && images.isEmpty() &&
         metadata.documents.isEmpty() && metadata.selection == null && metadata.excludedHashes.isEmpty()
 }
+internal data class OrphanInputDraft(val key: String, val bytes: Long, val modifiedAt: Long)
 
 /** Separate from generated-answer recovery and Bak: exact local input, with bounded binary images. */
 internal class InputDraftStore(private val directory: File) {
@@ -49,6 +50,7 @@ internal class InputDraftStore(private val directory: File) {
         const val MAX_DRAFTS = 32
         private const val EDIT_PREFIX = "edit-"
         fun editKey(id: QuestionId) = EDIT_PREFIX + id
+        fun questionId(key: String): QuestionId? = key.removePrefix(EDIT_PREFIX).takeIf(QuestionIdentity::valid)
         fun validKey(key: String) = key == NEW_ASK || QuestionIdentity.valid(key.removePrefix(EDIT_PREFIX))
         fun validate(value: InputDraftSnapshot) {
             val m = value.metadata
@@ -140,6 +142,15 @@ internal class InputDraftStore(private val directory: File) {
         val draft = checkNotNull(read(file.name.removeSuffix(".input"))) // Corrupt drafts block cleanup.
         (draft.metadata.documents + listOfNotNull(draft.metadata.selection)).map { it.sha256 }
     }.toSet()
+
+    @Synchronized fun orphaned(protectedIds: Set<QuestionId>, protectedKeys: Set<String>): List<OrphanInputDraft> =
+        files().mapNotNull { file ->
+            val key = file.nameWithoutExtension
+            val id = questionId(key) ?: return@mapNotNull null
+            if (id in protectedIds || key in protectedKeys || !Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                return@mapNotNull null
+            OrphanInputDraft(key, file.length(), file.lastModified())
+        }.sortedByDescending { it.modifiedAt }
 }
 
 /** At most one queued snapshot per key; failed writes remain available for retry in bounded memory. */
@@ -156,7 +167,10 @@ internal class InputDraftPersistence(
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         ).also { shared = it }
     }
-    private class Pending(val key: String, val value: InputDraftSnapshot?, var failed: Boolean = false)
+    private class Pending(val key: String, val value: InputDraftSnapshot?) {
+        var failed = false
+        val committed = CompletableDeferred<Boolean>()
+    }
     private val lock = Any()
     private val pending = linkedMapOf<String, Pending>()
     private val owners = linkedMapOf<String, String>()
@@ -185,14 +199,18 @@ internal class InputDraftPersistence(
                             } }
                         } finally { io.unlock() }
                     }
-                    if (synchronized(lock) { if (pending[work.key] === work) { pending.remove(work.key); true } else false })
+                    if (synchronized(lock) { if (pending[work.key] === work) { pending.remove(work.key); true } else false }) {
                         saved(work.key)
+                        work.committed.complete(true)
+                    }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) {
                     if (synchronized(lock) { if (pending[work.key] === work) { work.failed = true; true } else false }) failed(work.key)
+                    work.committed.complete(false)
                 } catch (_: OutOfMemoryError) {
                     synchronized(lock) { if (pending[work.key] === work) work.failed = true }
                     failed(work.key)
+                    work.committed.complete(false)
                 }
             }
         }
@@ -204,26 +222,53 @@ internal class InputDraftPersistence(
         while (owners.size > InputDraftStore.MAX_DRAFTS * 2) owners.remove(owners.keys.first())
     }
     fun save(value: InputDraftSnapshot, owner: String? = null): Boolean {
+        return enqueue(value, owner)?.let { !it.failed } ?: true
+    }
+
+    private fun enqueue(value: InputDraftSnapshot, owner: String?): Pending? {
+        val key = value.metadata.key
         return try {
-            synchronized(lock) { if (owner != null && owners[value.metadata.key] != owner) return true }
+            synchronized(lock) { if (owner != null && owners[key] != owner) return null }
             InputDraftStore.validate(value)
-            synchronized(lock) {
-                if (owner != null && owners[value.metadata.key] != owner) return true
-                val others = pending.values.filter { it.key != value.metadata.key }
+            val work = synchronized(lock) {
+                if (owner != null && owners[key] != owner) return null
+                val snapshot = value.takeUnless { it.empty }
+                pending[key]?.takeIf { !it.failed && it.value == snapshot }?.let { return it }
+                val others = pending.values.filter { it.key != key }
                 require(others.size < InputDraftStore.MAX_DRAFTS && others.sumOf { it.value?.bytes ?: 0 } + value.bytes <= 48L * 1024 * 1024)
-                pending[value.metadata.key] = Pending(value.metadata.key, value.takeUnless { it.empty })
+                Pending(key, snapshot).also { pending.put(key, it)?.committed?.complete(false) }
             }
-            signal.trySend(Unit); true
-        } catch (_: Exception) { failed(value.metadata.key); false }
-          catch (_: OutOfMemoryError) { failed(value.metadata.key); false }
+            signal.trySend(Unit)
+            work
+        } catch (_: Exception) { rejected(key) }
+          catch (_: OutOfMemoryError) { rejected(key) }
+    }
+
+    private fun rejected(key: String): Pending {
+        failed(key)
+        return Pending(key, null).also { it.failed = true; it.committed.complete(false) }
     }
 
     fun clear(key: String, owner: String? = null) {
         synchronized(lock) {
             if (owner != null && owners[key] != owner) return
+            pending.put(key, Pending(key, null))?.committed?.complete(false)
+        }
+        signal.trySend(Unit)
+    }
+    fun ownerOf(key: String): String? = synchronized(lock) { owners[key] }
+
+    fun clearRestored(key: String, ownerAtRead: String?) {
+        synchronized(lock) {
+            if (owners[key] != ownerAtRead || key in pending) return
             pending[key] = Pending(key, null)
         }
         signal.trySend(Unit)
+    }
+    suspend fun saveAndConfirm(value: InputDraftSnapshot, owner: String): Boolean {
+        val key = value.metadata.key
+        val work = enqueue(value, owner) ?: return false
+        return work.committed.await() && synchronized(lock) { owners[key] == owner }
     }
     fun retry() { synchronized(lock) { pending.values.forEach { it.failed = false } }; signal.trySend(Unit) }
     internal suspend fun awaitIdle() {
@@ -247,10 +292,31 @@ internal class InputDraftPersistence(
         } finally { io.unlock() }
     }
     suspend fun clearAll() {
-        synchronized(lock) { pending.clear(); owners.clear() } // Also revoke every old ViewModel's delayed flush.
+        synchronized(lock) {
+            pending.values.forEach { it.committed.complete(false) }
+            pending.clear()
+            owners.clear()
+        }
         withContext(NonCancellable + Dispatchers.IO) {
             io.lock(); try { store.clearAll() } finally { io.unlock() }
         }
         failureState.update { InputDraftSaveState(revision = it.revision + 1) }
+    }
+    suspend fun maintainOrphans(protectedIds: Set<QuestionId>, protectedKeys: Set<String>,
+                                confirmed: Set<OrphanInputDraft>): List<OrphanInputDraft> = withContext(Dispatchers.IO) {
+        io.lock()
+        try {
+            synchronized(lock) {
+                val protected = protectedKeys + pending.keys
+                val candidates = store.orphaned(protectedIds, protected)
+                for (candidate in candidates) {
+                    if (candidate in confirmed) {
+                        store.clear(candidate.key)
+                        owners.remove(candidate.key)
+                    }
+                }
+                if (confirmed.isEmpty()) candidates else store.orphaned(protectedIds, protected)
+            }
+        } finally { io.unlock() }
     }
 }

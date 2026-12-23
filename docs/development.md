@@ -109,6 +109,14 @@ git push origin main
 
 schema3候选清单记录包名、版本、minSdk/targetSdk、commit、构建时间、SHA、签名后保持的代码资源摘要与预期证书，不含JVM/设备通过结论。旧schema1/2仅保留历史读取兼容；不要求为新版本下载旧测试证据，不对新流程回退全量。
 
+### R8 映射归档
+
+在 GitHub 仓库的 Settings → Secrets and variables → Actions → Variables 配置 `SA_MAPPING_RECIPIENT_CERT`，内容是一张专用于诊断归档的 RSA 公共 PEM 证书。对应私钥由维护者留在本机，独立于 APK 签名。未配置时，CI 提示并继续构建。
+
+配置后，CI 从当前变体的 `outputs/mapping/<变体>Release/mapping.txt` 读取 R8 映射，用 OpenSSL CMS 加密，并在候选清单中记录加密文件和原始内容的 SHA-256。Actions 产物中只带加密文件。发布工具校验后将它和包含 Git 提交、运行编号及签名 APK 摘要的 `identity.json` 一起归档到 `history_apk/mappings/<APK 名去扩展名>-<运行编号>/`。GitHub Release 的附件布局保持原样。
+
+排查崩溃时，用报告中的发行线、版本及构建时间找到对应目录。在该目录用 `openssl cms -decrypt -binary -inform DER -in mapping.txt.cms -recip <公开证书路径> -inkey <本机私钥路径> -out mapping.txt` 解密。核对 `mappingPlainSha256` 后再把 `mapping.txt` 交给 R8 Retrace。
+
 ## 签名与发布底线
 
 只使用原自有证书/lineage；CI不读取签名材料。候选必须非debuggable且未签名，运行成功、对应发布分支与本地源码吻合；签名后重新核对身份、原证书及代码资源摘要。发布保留不可变tag、正式/beta渠道与最低系统要求、versionCode、更新清单、最终公开附件真实下载SHA和history_apk归档。普通发版start→status→publish，verify只是按需诊断，不固定多执行一次。签名、发布、归档不触发测试。
