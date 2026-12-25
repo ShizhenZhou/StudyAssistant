@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 6,
+  "revision": 7,
   "announcements": [],
   "persistentAnnouncements": [
     {
@@ -18,11 +18,11 @@
         "ko": "v0.7.9 설정 변경 및 의견 보내기"
       },
       "body": {
-        "zh-CN": "更新到 v0.7.9 正式版后，解题模式将在首次启动时自动切换到「思考模式」，以避免快速模式降低答案生成质量。之后可在设置中重新选择模式。\n\n应用主题也会一次性恢复默认配色。从 v0.7.9 起，可在「外观与语言」中单独设置提问气泡和气泡内引用的颜色，副主题色默认开启并使用绿色。\n\n如果遇到 Bug 或其他问题，欢迎通过 GitHub Issues 或其他渠道反馈。",
-        "zh-TW": "更新到 v0.7.9 正式版後，解題模式會在首次啟動時自動切換至「思考模式」，以免快速模式影響答案生成品質。之後可在設定中重新選擇模式。\n\n應用程式主題也會一次性恢復預設配色。從 v0.7.9 起，可在「外觀與語言」中單獨設定提問氣泡及氣泡內引用的顏色，副主題色預設啟用綠色。\n\n如果遇到 Bug 或其他問題，歡迎透過 GitHub Issues 或其他管道回饋。",
-        "en": "When you first open the app after updating to stable v0.7.9, it switches to Thinking mode to avoid the lower answer quality of Fast mode. You can change modes again in Settings.\n\nThe app also restores its default theme colours once. Starting with v0.7.9, use Appearance & language to set a separate colour for question bubbles and quotes inside them. The secondary colour is enabled in green by default.\n\nPlease report bugs or other issues through GitHub Issues or any other feedback channel you use.",
-        "ja": "正式版 v0.7.9 への更新後、初回起動時に思考モードへ自動で切り替わります。高速モードによる回答品質の低下を防ぐためです。その後は設定から再度切り替えられます。\n\nテーマの配色も一度だけ既定に戻ります。v0.7.9 以降は「外観と言語」で、質問の吹き出しと吹き出し内の引用の色を個別に設定できます。サブカラーは既定で緑が有効になります。\n\n不具合やほかの問題があれば、GitHub Issues や他の窓口からお知らせください。",
-        "ko": "v0.7.9 정식 버전으로 업데이트한 뒤 처음 실행하면 사고 모드로 자동 전환됩니다. 빠른 모드에서 답변 품질이 떨어지는 것을 방지하기 위해서입니다. 이후에는 설정에서 모드를 다시 선택할 수 있습니다.\n\n앱의 테마 색상도 한 번 기본값으로 돌아갑니다. v0.7.9부터는 외관 및 언어에서 질문 말풍선과 말풍선 안의 인용문 색상을 별도로 설정할 수 있습니다. 보조 색상은 기본적으로 초록색으로 켜집니다.\n\n버그나 다른 문제가 있으면 GitHub Issues 또는 다른 채널을 통해 알려 주세요."
+        "zh-CN": "1. 更新到v0.7.9正式版后，应用的解题模式将自动切换为“思考模式”，以避免快速模式导致的答案生成质量降低；\n\n2. 应用主题在更新后将切换回默认配色，用户可以再次修改，且v0.7.9后可单独配置问答气泡的颜色；\n\n3. 在遇到bug或其他问题时，欢迎通过GitHub或其他渠道进行反馈；\n\n4. 祝各位用户圣诞节快乐、新年快乐: )",
+        "zh-TW": "1. 更新到 v0.7.9 正式版後，應用程式的解題模式會自動切換為「思考模式」，以免快速模式降低答案生成品質；\n\n2. 更新後主題會恢復預設配色，使用者可重新設定。自 v0.7.9 起，可另外設定問答氣泡的顏色；\n\n3. 如遇到 Bug 或其他問題，歡迎透過 GitHub 或其他管道回饋；\n\n4. 祝各位使用者耶誕節快樂、新年快樂 : )",
+        "en": "1. When you update to stable v0.7.9, the app automatically switches to Thinking mode to avoid the lower answer quality of Fast mode.\n\n2. The app restores its default theme colours. You can change them again, and v0.7.9 or later lets you set the chat bubble colour separately.\n\n3. If you encounter a bug or any other issue, please send feedback through GitHub or another channel.\n\n4. Merry Christmas and Happy New Year to everyone : )",
+        "ja": "1. 正式版 v0.7.9 に更新すると、高速モードによる回答品質の低下を防ぐため、解答モードが自動で「思考モード」に切り替わります。\n\n2. 更新後、テーマは既定の配色に戻ります。設定し直すことができ、v0.7.9 以降は会話の吹き出しの色も個別に設定できます。\n\n3. 不具合やほかの問題があれば、GitHub やその他の窓口からお知らせください。\n\n4. 皆さま、メリークリスマス！ どうぞよいお年を : )",
+        "ko": "1. v0.7.9 정식 버전으로 업데이트하면 빠른 모드에서 답변 품질이 떨어지는 것을 방지하기 위해 풀이 모드가 자동으로 사고 모드로 전환됩니다.\n\n2. 업데이트하면 테마는 기본 색상으로 돌아갑니다. 다시 변경할 수 있으며, v0.7.9부터 대화 말풍선 색상을 별도로 설정할 수 있습니다.\n\n3. 버그나 다른 문제를 발견하면 GitHub나 다른 채널로 의견을 보내 주세요.\n\n4. 모두 즐거운 성탄절 보내시고 새해 복 많이 받으세요 : )"
       }
     }
   ],
