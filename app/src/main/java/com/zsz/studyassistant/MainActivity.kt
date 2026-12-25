@@ -68,6 +68,7 @@ import com.zsz.studyassistant.ui.CropScreen
 import com.zsz.studyassistant.ui.GradeScreen
 import com.zsz.studyassistant.ui.HomeScreen
 import com.zsz.studyassistant.ui.LocalStrings
+import com.zsz.studyassistant.ui.LocalBubbleTheme
 import com.zsz.studyassistant.ui.LocalUiLang
 import com.zsz.studyassistant.ui.NotebookScreen
 import com.zsz.studyassistant.ui.SettingsSubPage
@@ -199,7 +200,11 @@ class MainActivity : ComponentActivity() {
             val uiLangResolved = remember(viewModel.uiLang) {
                 if (viewModel.uiLang == com.zsz.studyassistant.ui.UiLang.SYSTEM) com.zsz.studyassistant.ui.systemUiLang() else viewModel.uiLang
             }
-            CompositionLocalProvider(LocalStrings provides strings, LocalUiLang provides uiLangResolved) {
+            CompositionLocalProvider(
+                LocalStrings provides strings,
+                LocalUiLang provides uiLangResolved,
+                LocalBubbleTheme provides viewModel.secondaryTheme
+            ) {
             // C14 界面字号：只放大/缩小**文字**（dp 布局不变），所以用 Density(density, fontScale×档位)
             // 覆写 LocalDensity —— fontScale 只影响 sp→px 的换算，不影响 dp。
             val baseDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -211,10 +216,9 @@ class MainActivity : ComponentActivity() {
             val shade = if (viewModel.wallpaperBackground) viewModel.wallpaperShade else com.zsz.studyassistant.ui.WallpaperShade.STANDARD
             val mainColor = viewModel.themeColor
             val customColor = viewModel.customColor
-            val secondaryTheme = viewModel.secondaryTheme
             MaterialTheme(
-                colorScheme = remember(dark, mainColor, customColor, shade, secondaryTheme) {
-                    com.zsz.studyassistant.ui.appColorScheme(dark, mainColor, customColor, shade, secondaryTheme)
+                colorScheme = remember(dark, mainColor, customColor, shade) {
+                    com.zsz.studyassistant.ui.appColorScheme(dark, mainColor, customColor, shade)
                 },
                 // 字体：按钮/标签统一比 Material3 默认小 2sp（用户要求"所有按钮字号缩小 1~2 个字号"）
                 typography = com.zsz.studyassistant.ui.appTypography()

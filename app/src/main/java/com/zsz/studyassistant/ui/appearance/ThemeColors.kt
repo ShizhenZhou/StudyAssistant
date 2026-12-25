@@ -91,48 +91,35 @@ internal fun suggestedSecondary(primary: Color, secondary: Color): AppThemeColor
         .minBy { kotlin.math.abs(kotlin.math.cos(main - (hue(it.swatch) ?: main)) + .5) }
 }
 
-private fun AppThemeColor.accent(dark: Boolean, customArgb: Int): Color {
+internal fun AppThemeColor.accent(dark: Boolean, customArgb: Int): Color {
     if (this != AppThemeColor.CUSTOM) return Color(if (dark) darkPrimary else lightPrimary)
     val custom = Color(customArgb).copy(alpha = 1f)
     return if (dark) lerp(custom, Color.White, .35f) else custom
 }
 
-private fun AppThemeColor.container(dark: Boolean, customArgb: Int): Color {
+internal fun AppThemeColor.container(dark: Boolean, customArgb: Int): Color {
     if (this != AppThemeColor.CUSTOM) return Color(if (dark) darkContainer else lightContainer)
     val custom = Color(customArgb).copy(alpha = 1f)
     return if (dark) lerp(custom, Color.Black, .55f) else lerp(custom, Color.White, .78f)
 }
 
-/**
- * 由「深色与否 + 配色预设」生成 Material3 配色方案。
- * 双配色时，阅读区和工具栏保留中性明度层次，主要操作和辅助信息分别使用两种强调色。
- */
+/** The app-wide palette derives its tones from the primary colour. */
 fun appColorScheme(
     dark: Boolean,
     themeColor: AppThemeColor,
     customArgb: Int = 0xFF6750A4.toInt(),
-    wallpaperShade: WallpaperShade = WallpaperShade.STANDARD,
-    secondaryTheme: SecondaryTheme = SecondaryTheme()
+    wallpaperShade: WallpaperShade = WallpaperShade.STANDARD
 ): ColorScheme {
     val base = if (dark) darkColorScheme() else lightColorScheme()
-    fun surfaceTone(original: Color, tint: Color, amount: Float): Color {
-        if (!secondaryTheme.enabled) return lerp(original, tint, amount)
-        // Remove the default Material purple cast while keeping the elevation steps.
-        val gray = (original.red + original.green * 2 + original.blue) / 4
-        return Color(gray, gray, gray)
-    }
     val rawPrimary = themeColor.accent(dark, customArgb)
-    val surface = surfaceTone(base.surface, rawPrimary, if (dark) .025f else .015f)
+    val surface = lerp(base.surface, rawPrimary, if (dark) .025f else .015f)
     val p = readableAccent(rawPrimary, surface, dark, wallpaperShade)
     val pc = themeColor.container(dark, customArgb)
     val toward = if (dark) Color.White else Color.Black
     val tertiary = lerp(p, toward, 0.45f)
-    // 关闭后继续从主色推导，不覆盖单独保存的副主题色。
-    val secondary = if (secondaryTheme.enabled) {
-        readableAccent(secondaryTheme.color.accent(dark, secondaryTheme.customArgb), surface, dark, wallpaperShade)
-    } else lerp(p, toward, .25f)
-    val secondaryBase = if (secondaryTheme.enabled) secondaryTheme.color.container(dark, secondaryTheme.customArgb) else pc
-    val secondaryContainer = lerp(secondaryBase, surface, .45f)
+    val secondary = lerp(p, toward, .25f)
+    val secondaryContainer = lerp(pc, surface, .45f)
+    val tertiaryContainer = lerp(pc, surface, .25f)
     return base.copy(
         primary = p,
         surfaceTint = p,
@@ -145,16 +132,18 @@ fun appColorScheme(
         onSecondaryContainer = contrastForeground(secondaryContainer),
         tertiary = tertiary,
         onTertiary = contrastForeground(tertiary),
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = contrastForeground(tertiaryContainer),
         surface = surface,
         background = surface,
         onSurfaceVariant = readableAccent(base.onSurfaceVariant, surface, dark, wallpaperShade),
         outline = readableAccent(base.outline, surface, dark, wallpaperShade),
-        surfaceVariant = surfaceTone(base.surfaceVariant, pc, .12f),
-        surfaceContainerLowest = surfaceTone(base.surfaceContainerLowest, p, .012f),
-        surfaceContainerLow = surfaceTone(base.surfaceContainerLow, pc, .08f),
-        surfaceContainer = surfaceTone(base.surfaceContainer, pc, .10f),
-        surfaceContainerHigh = surfaceTone(base.surfaceContainerHigh, pc, .12f),
-        surfaceContainerHighest = surfaceTone(base.surfaceContainerHighest, pc, .14f)
+        surfaceVariant = lerp(base.surfaceVariant, pc, .12f),
+        surfaceContainerLowest = lerp(base.surfaceContainerLowest, p, .012f),
+        surfaceContainerLow = lerp(base.surfaceContainerLow, pc, .08f),
+        surfaceContainer = lerp(base.surfaceContainer, pc, .10f),
+        surfaceContainerHigh = lerp(base.surfaceContainerHigh, pc, .12f),
+        surfaceContainerHighest = lerp(base.surfaceContainerHighest, pc, .14f)
     )
 }
 

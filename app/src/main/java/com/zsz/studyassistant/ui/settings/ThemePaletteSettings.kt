@@ -25,7 +25,7 @@ import com.zsz.studyassistant.MainViewModel
 internal fun ThemePaletteSettings(vm: MainViewModel) {
     val s = LocalStrings.current
     val secondary = vm.secondaryTheme
-    PalettePreview()
+    PalettePreview(secondary)
     Spacer(Modifier.height(12.dp))
     Text(s["settings.theme.color"], style = MaterialTheme.typography.titleMedium)
     ColorChoices(s["settings.theme.color"], vm.themeColor, vm.customColor, vm::updateThemeColor, vm::updateCustomColor)
@@ -51,10 +51,12 @@ internal fun ThemePaletteSettings(vm: MainViewModel) {
 
 /** Use the same foreground/background pairs as the actual controls and conversation. */
 @Composable
-private fun PalettePreview() {
+private fun PalettePreview(bubbleTheme: SecondaryTheme) {
     val s = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
-    val colors = remember(scheme) { conversationColors(scheme, scheme.surface.luminance() < .5f) }
+    val colors = remember(scheme, bubbleTheme) {
+        conversationColors(scheme, scheme.surface.luminance() < .5f, bubbleTheme)
+    }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         @Composable fun Sample(label: String, fill: Color, ink: Color) {
             Box(Modifier.weight(1f).fillMaxHeight().background(fill, smoothShape(10.dp))
@@ -77,9 +79,10 @@ private fun ColorChoices(
     var picker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().selectableGroup()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val perRow = if (maxWidth < 320.dp) 4 else 8
+            val presets = AppThemeColor.presets
+            val perRow = if (maxWidth >= 48.dp * presets.size) presets.size else 4
             Column {
-                for (row in AppThemeColor.presets.chunked(perRow)) {
+                for (row in presets.chunked(perRow)) {
                     Row(Modifier.fillMaxWidth()) {
                         for (color in row) {
                             val label = s["theme.color.${color.id}"]

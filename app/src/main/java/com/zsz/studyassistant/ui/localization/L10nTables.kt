@@ -645,7 +645,7 @@ private val B0_ZH = mapOf(
     "settings.theme.mode" to "主题模式",
     "settings.theme.color" to "主题色",
     "settings.theme.secondary" to "副主题色",
-    "settings.theme.secondaryHint" to "用于提问气泡、引用和部分选中状态。关闭后跟随主题色。",
+    "settings.theme.secondaryHint" to "仅用于提问气泡和气泡内的引用。关闭后跟随主题色。",
     "settings.theme.suggestion" to "试试搭配{color}",
     "settings.theme.actions" to "主要操作",
     "settings.theme.question" to "我的提问",
@@ -798,7 +798,7 @@ private val B0_EN = mapOf(
     "settings.theme.mode" to "Theme mode",
     "settings.theme.color" to "Primary colour",
     "settings.theme.secondary" to "Secondary colour",
-    "settings.theme.secondaryHint" to "Used for your questions, quotes and some selections. Turn off to match the primary colour.",
+    "settings.theme.secondaryHint" to "Colours question bubbles and quotes inside messages. Turn off to use the primary colour there.",
     "settings.theme.suggestion" to "Try pairing with {color}",
     "settings.theme.actions" to "Actions",
     "settings.theme.question" to "My question",
@@ -951,7 +951,7 @@ private val B0_JA = mapOf(
     "settings.theme.mode" to "テーマモード",
     "settings.theme.color" to "メインカラー",
     "settings.theme.secondary" to "サブカラー",
-    "settings.theme.secondaryHint" to "質問の吹き出し、引用、一部の選択表示に使います。オフにするとメインカラーに合わせます。",
+    "settings.theme.secondaryHint" to "質問の吹き出しと吹き出し内の引用に使います。オフにするとメインカラーに合わせます。",
     "settings.theme.suggestion" to "{color}と組み合わせる",
     "settings.theme.actions" to "主な操作",
     "settings.theme.question" to "自分の質問",
@@ -1104,7 +1104,7 @@ private val B0_KO = mapOf(
     "settings.theme.mode" to "테마 모드",
     "settings.theme.color" to "기본 색상",
     "settings.theme.secondary" to "보조 색상",
-    "settings.theme.secondaryHint" to "질문 말풍선, 인용문, 일부 선택 표시에 사용합니다. 끄면 기본 색상을 따릅니다.",
+    "settings.theme.secondaryHint" to "질문 말풍선과 말풍선 안의 인용문에 사용합니다. 끄면 기본 색상을 따릅니다.",
     "settings.theme.suggestion" to "{color} 조합 사용해 보기",
     "settings.theme.actions" to "주요 작업",
     "settings.theme.question" to "내 질문",
@@ -1897,7 +1897,7 @@ private val B5_ZH = mapOf(
 
     "about.version" to "版本 {v}",
     "about.author" to "作者：zsz",
-    "about.desc" to "本应用由DeepSeek与GPT辅助编写，用于拍照解题、AI 解答与错题整理。",
+    "about.desc" to "本应用由 DeepSeek 和 GPT 辅助编写，支持拍照识题、AI 解答、错题整理与复习。",
 
     "timePicker.title" to "设置提醒时间"
 )
@@ -1931,7 +1931,7 @@ private val B5_EN = mapOf(
 
     "about.version" to "Version {v}",
     "about.author" to "Author: zsz",
-    "about.desc" to "Built with the help of DeepSeek and GPT, for solving problems from photos, AI solutions and mistake notes.",
+    "about.desc" to "Built with help from DeepSeek and GPT. Capture questions from photos, get AI answers, and organise mistakes for review.",
 
     "timePicker.title" to "Reminder time"
 )
@@ -1965,7 +1965,7 @@ private val B5_JA = mapOf(
 
     "about.version" to "バージョン {v}",
     "about.author" to "作者：zsz",
-    "about.desc" to "本アプリは DeepSeek と GPT の支援で作成しました。撮影での問題解答・AI 解答・間違い整理に使えます。",
+    "about.desc" to "DeepSeek と GPT の支援で開発しました。写真からの問題認識、AI による解答、間違えた問題の整理と復習に対応します。",
 
     "timePicker.title" to "リマインダー時刻"
 )
@@ -1999,7 +1999,7 @@ private val B5_KO = mapOf(
 
     "about.version" to "버전 {v}",
     "about.author" to "만든이: zsz",
-    "about.desc" to "DeepSeek와 GPT의 도움으로 제작한 앱입니다. 사진으로 문제 풀이, AI 풀이, 오답 정리에 사용합니다.",
+    "about.desc" to "DeepSeek와 GPT의 도움으로 만들었습니다. 사진 속 문제 인식, AI 풀이, 오답 정리와 복습을 지원합니다.",
 
     "timePicker.title" to "알림 시간"
 )
@@ -3176,17 +3176,18 @@ private val B10_ZH = mapOf(
     "about.features" to "📋 功能",
     "about.repoLabel" to "项目主页：",
     "about.features.body" to (
-        "· 🌐 可选联网搜索、链接阅读与答案来源查看。\n" +
-        "· 📷 拍照或图文提问，支持图片框选、OCR 文字与公式校对和手写作答批改，保留原图。\n" +
+        "· 🌐 开启「自动判断是否联网」后，AI 可按需搜索网页或阅读链接，并显示回答来源。\n" +
+        "· 📷 拍照或图文提问，支持图片框选、自由角度旋转、OCR 文字与公式校对和手写作答批改，保留原图。\n" +
         "· 📎 支持 PDF、Word、PPT、TXT、Markdown、CSV、XLSX 文件提问；可选 PDF 页面或 Excel 工作表，原件随备份保存。\n" +
         "· 🤖 流式解答、附图追问与同类题练习。选文引用后可用常用追问、查看原文并返回，支持公式、表格和 SVG 图形放大，同批图片可左右切换。可收藏重点，并在 PDF 附件中查找选文原页。\n" +
         "· 📤 选中或全部问答可导出为文字型 PDF 或分张 PNG。\n" +
+        "· 💬 问答底栏显示等候响应、思考、联网搜索和生成进度。可预览输入格式，长按末条提问可编辑重发。\n" +
         "· 🧠 解题使用 deepseek-flash，默认开启思考模式，可切换到快速模式。可设置 AI 输出语言，按科目启停自定义要求，也可单独导入导出这些要求。\n" +
         "· 📚 错题本支持分类、标签和批量管理。专项练习可中途续练，也可只重练薄弱题。\n" +
         "· 🕘 按关键词和时间查找解题与批改记录、继续追问，保留 30 天内最近 200 条。\n" +
         "· 🏷 标签整理支持 AI 建议、预览确认和合并撤销。\n" +
-        "· 📖 间隔复习、每日提醒与学习统计。\n" +
-        "· 🌐 五种界面语言，可分别设置主题色和副主题色，调整壁纸背景和字号。\n" +
+        "· 📖 间隔复习、每日进度、提醒与学习统计。复习时可同时查看 OCR 题干和原图。\n" +
+        "· 🎨 可预览主题配色。副主题色只用于提问气泡和气泡内引用。支持五种界面语言、壁纸背景与字号调整。\n" +
         "· 📦 手动备份、每日自动备份与恢复，支持大备份分卷。\n" +
         "· 💾 输入草稿自动保留，保存失败可重试，中断对话可恢复，删除操作支持撤销。\n" +
         "· ⬆️ 应用内检查正式版和可选测试版，支持更新提示、差分与后台下载、安装前校验。\n" +
@@ -3256,17 +3257,18 @@ private val B10_EN = mapOf(
     "about.features" to "📋 Features",
     "about.repoLabel" to "Project: ",
     "about.features.body" to (
-        "· 🌐 Optional web search, link reading and answer sources.\n" +
-        "· 📷 Ask with photos or text and images, crop and correct OCR text and formulas, and grade handwritten work while retaining the original image.\n" +
+        "· 🌐 If you let AI decide when to use the web, it can search or read links as needed and show its sources.\n" +
+        "· 📷 Ask with photos or text and images. Crop or rotate images at any angle, correct OCR text and formulas, and grade handwritten work while retaining the original.\n" +
         "· 📎 Ask about PDF, Word, PowerPoint, TXT, Markdown, CSV and XLSX files; select PDF pages or Excel sheets, with originals included in backups.\n" +
         "· 🤖 Stream answers, ask with images and practise similar questions. Quote text to use follow-up prompts, jump to its source and return. Supports formulas, tables, enlarged SVG diagrams and swiping through images from the same batch. Bookmark key passages and find selected text in original PDF pages.\n" +
         "· 📤 Export selected messages or all Q&A as a text PDF or paged PNG images.\n" +
+        "· 💬 The chat toolbar shows when AI is waiting for a response, thinking, searching or writing an answer. Preview text formatting and press and hold your latest question to edit and resend it.\n" +
         "· 🧠 Solutions use deepseek-flash in Thinking mode by default. You can switch to Fast mode, choose the response language and enable instructions by subject. Instructions can be imported and exported separately.\n" +
         "· 📚 Organize notebook entries with categories, tags and batch actions. Resume a practice session or repeat the questions you found difficult.\n" +
         "· 🕘 Find solutions and grading by keyword and date, then continue the conversation; keeps the latest 200 entries within 30 days.\n" +
         "· 🏷 Organize tags with AI suggestions, merge previews and undo.\n" +
-        "· 📖 Spaced review, daily reminders and learning statistics.\n" +
-        "· 🌐 Choose from five interface languages, set primary and secondary colours independently and adjust wallpaper and text size.\n" +
+        "· 📖 Spaced review, daily progress, reminders and learning statistics. Review cards show OCR text alongside the original image when available.\n" +
+        "· 🎨 Preview theme colours. The secondary colour is used for question bubbles and quotes within bubbles. Choose from five interface languages and adjust the wallpaper and text size.\n" +
         "· 📦 Manual and daily automatic backups, restore, and split archives for large backups.\n" +
         "· 💾 Keep input drafts, retry failed saves, recover interrupted conversations and undo deletions.\n" +
         "· ⬆️ Check stable and optional beta updates, view update prompts, use delta and background downloads, and verify before installation.\n" +
@@ -3336,17 +3338,18 @@ private val B10_JA = mapOf(
     "about.features" to "📋 機能",
     "about.repoLabel" to "プロジェクト：",
     "about.features.body" to (
-        "· 🌐 任意のウェブ検索・リンク閲覧と回答の参照元表示。\n" +
-        "· 📷 写真や画像付きテキストで質問し、切り取り・OCR の文字と数式の校正・手書き解答の添削に対応。元画像も保持します。\n" +
+        "· 🌐 ウェブ利用の自動判断をオンにすると、AI が必要に応じて検索やリンク先の確認を行い、参照元を表示します。\n" +
+        "· 📷 写真や画像付きテキストで質問できます。元画像を保持したまま、切り取り、任意の角度への回転、OCR の文字と数式の校正、手書き解答の添削ができます。\n" +
         "· 📎 PDF・Word・PowerPoint・TXT・Markdown・CSV・XLSX で質問。PDF のページや Excel のシートを選択でき、原本もバックアップします。\n" +
         "· 🤖 逐次解答、画像付き質問、類似問題の練習。引用した箇所には定型の質問を使え、引用元と質問の位置を往復できます。数式・表・SVG 図の拡大と、同じ組の画像のスワイプ表示に対応。 要点の保存や、選択文の PDF 原文ページ検索にも対応。\n" +
         "· 📤 選択した問答または全問答をテキスト PDF または分割 PNG に出力。\n" +
+        "· 💬 質問画面の下部に応答待ち、思考、ウェブ検索、回答生成の状況を表示します。入力書式をプレビューでき、最新の質問は長押しで編集して再送信できます。\n" +
         "· 🧠 解答には deepseek-flash を使います。既定の思考モードから高速モードに切り替えられます。AI の出力言語と科目別のカスタム指示を設定でき、指示は個別に書き出し・読み込みできます。\n" +
         "· 📚 間違いノートは分類・タグ・一括操作に対応。演習を途中から再開したり、苦手な問題だけを解き直したりできます。\n" +
         "· 🕘 キーワードと期間で解答・添削履歴を探して追加質問。30日以内の最新200件を保存。\n" +
         "· 🏷 AIの提案、統合前の確認、取り消しに対応したタグ整理。\n" +
-        "· 📖 間隔を空けた復習、毎日の通知と学習統計。\n" +
-        "· 🌐 5言語の画面表示に対応。メインカラーとサブカラーを個別に設定し、壁紙や文字サイズも調整できます。\n" +
+        "· 📖 間隔を空けた復習、毎日の進捗と通知、学習統計。OCR の問題文がある場合は、復習カードに元画像と一緒に表示します。\n" +
+        "· 🎨 テーマをプレビューできます。サブカラーは質問の吹き出しと吹き出し内の引用に使います。5言語の画面表示に対応し、壁紙と文字サイズも調整できます。\n" +
         "· 📦 手動・毎日の自動バックアップと復元。大きなバックアップは分割可能。\n" +
         "· 💾 入力下書きの保存、保存失敗の再試行、中断した会話の復元、削除の取り消し。\n" +
         "· ⬆️ 正式版と任意のテスト版の更新確認、更新ダイアログ、差分・バックグラウンドダウンロードとインストール前の検証。\n" +
@@ -3416,17 +3419,18 @@ private val B10_KO = mapOf(
     "about.features" to "📋 기능",
     "about.repoLabel" to "프로젝트: ",
     "about.features.body" to (
-        "· 🌐 선택적 웹 검색, 링크 읽기와 답변 출처 확인.\n" +
-        "· 📷 사진 또는 이미지와 글로 질문하고 자르기, OCR 문자·수식 교정, 손글씨 채점을 지원하며 원본 이미지를 보관합니다.\n" +
+        "· 🌐 웹 사용 여부 자동 판단을 켜면 AI가 필요할 때 웹을 검색하거나 링크를 읽고 출처를 표시합니다.\n" +
+        "· 📷 사진 또는 이미지와 글로 질문할 수 있습니다. 원본 이미지를 보관하면서 자르기, 원하는 각도로 회전, OCR 문자와 수식 교정, 손글씨 채점을 할 수 있습니다.\n" +
         "· 📎 PDF·Word·PowerPoint·TXT·Markdown·CSV·XLSX 파일 질문을 지원합니다. PDF 페이지나 Excel 시트를 선택하고 원본도 백업합니다.\n" +
         "· 🤖 스트리밍 답변, 이미지 질문과 유사 문제 연습. 인용한 글에 후속 질문 예시를 쓰거나 인용문과 원문 사이를 이동할 수 있으며 수식, 표, SVG 그림 확대와 같은 묶음 이미지의 좌우 넘기기를 지원합니다. 핵심 내용을 저장하고 PDF 원문에서 선택한 구절을 찾을 수 있습니다.\n" +
         "· 📤 선택한 문답 또는 전체 문답을 텍스트 PDF나 분할 PNG로 내보냅니다.\n" +
+        "· 💬 질문 화면 아래에 응답 대기, 사고, 웹 검색, 답변 생성 상태가 표시됩니다. 입력 서식을 미리 보고 마지막 질문을 길게 눌러 수정한 뒤 다시 보낼 수 있습니다.\n" +
         "· 🧠 deepseek-flash로 문제를 풉니다. 기본 사고 모드에서 빠른 모드로 전환할 수 있습니다. AI 답변 언어와 과목별 지시를 설정하고 지시를 별도로 내보내거나 가져올 수 있습니다.\n" +
         "· 📚 오답 노트를 분류·태그·일괄 작업으로 관리할 수 있습니다. 연습을 이어 하거나 어려웠던 문제만 다시 풀 수 있습니다.\n" +
         "· 🕘 키워드와 기간으로 풀이·채점 기록을 찾고 질문을 이어갑니다. 30일 이내 최근 200건을 보관합니다.\n" +
         "· 🏷 AI 제안, 병합 미리보기와 실행 취소를 지원하는 태그 정리.\n" +
-        "· 📖 간격 복습, 매일 알림과 학습 통계.\n" +
-        "· 🌐 5개 화면 언어를 지원합니다. 기본 색상과 보조 색상을 따로 설정하고 배경화면과 글자 크기를 조절할 수 있습니다.\n" +
+        "· 📖 간격 복습, 일별 진도와 알림, 학습 통계를 제공합니다. OCR 문제 텍스트가 있으면 복습 카드에 원본 이미지와 함께 표시합니다.\n" +
+        "· 🎨 테마 색상을 미리 볼 수 있습니다. 보조 색상은 질문 말풍선과 그 안의 인용문에 사용합니다. 5개 화면 언어, 배경화면과 글자 크기를 설정할 수 있습니다.\n" +
         "· 📦 수동·매일 자동 백업과 복원, 대용량 백업 분할.\n" +
         "· 💾 입력 초안 보관, 저장 실패 재시도, 중단된 대화 복구와 삭제 실행 취소.\n" +
         "· ⬆️ 정식판과 선택적 테스트판 업데이트 확인, 업데이트 안내, 차등·백그라운드 다운로드와 설치 전 검증.\n" +

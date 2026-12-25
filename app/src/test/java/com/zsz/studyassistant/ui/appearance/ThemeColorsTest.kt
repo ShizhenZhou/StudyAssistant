@@ -27,23 +27,24 @@ class ThemeColorsTest {
             assertNull(suggestedSecondary(preset.swatch, match.swatch))
         }
         for (dark in listOf(false, true)) {
-            fun scheme(secondary: SecondaryTheme) = appColorScheme(dark, AppThemeColor.DEFAULT, secondaryTheme = secondary)
+            val scheme = appColorScheme(dark, AppThemeColor.DEFAULT)
             val orange = defaults.copy(color = AppThemeColor.ORANGE)
-            val greenScheme = scheme(defaults)
-            val orangeScheme = scheme(orange)
-            assertEquals(greenScheme.primary, orangeScheme.primary)
-            val greenChat = conversationColors(greenScheme, dark)
-            val orangeChat = conversationColors(orangeScheme, dark)
+            val greenChat = conversationColors(scheme, dark, defaults)
+            val orangeChat = conversationColors(scheme, dark, orange)
+            val primaryOnly = conversationColors(scheme, dark)
             assertEquals(greenChat.assistant, orangeChat.assistant)
             assertEquals(greenChat.assistant.red, greenChat.assistant.blue, .001f)
             assertNotEquals(greenChat.user, orangeChat.user)
+            assertNotEquals(greenChat.quote, orangeChat.quote)
             assertNotEquals(greenChat.quoteAccent, orangeChat.quoteAccent)
+            assertEquals(greenChat.menu, orangeChat.menu)
             for (chat in listOf(greenChat, orangeChat)) {
                 assertTrue("Quote needs a separate tone in dark=$dark",
                     contrast(Color(chat.quote.toArgb()), Color(chat.assistant.toArgb())) >= 1.12f)
             }
-            assertEquals(scheme(defaults.copy(enabled = false)).secondaryContainer,
-                scheme(orange.copy(enabled = false)).secondaryContainer)
+            assertEquals(scheme.secondaryContainer, primaryOnly.user)
+            assertEquals(primaryOnly, conversationColors(scheme, dark, defaults.copy(enabled = false)))
+            assertEquals(primaryOnly, conversationColors(scheme, dark, orange.copy(enabled = false)))
         }
     }
 
@@ -56,7 +57,7 @@ class ThemeColorsTest {
                 }
             for (secondary in options) {
                 val custom = secondary.customArgb
-                val c = conversationColors(appColorScheme(dark, preset, custom, secondaryTheme = secondary), dark)
+                val c = conversationColors(appColorScheme(dark, preset, custom), dark, secondary)
                 fun check(text: Color, background: Color) {
                     val ratio = contrast(Color(text.toArgb()), Color(background.toArgb()))
                     assertTrue("dark=$dark preset=$preset secondary=$secondary contrast=$ratio", ratio >= 4.5f)

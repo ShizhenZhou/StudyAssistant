@@ -25,20 +25,21 @@ This entry is shared by both distributions. The technical details and history be
 
 ## Features
 
-- 📷 Ask with photos or text and images, crop and correct OCR text and formulas, and grade handwritten work while retaining the original image.
+- 📷 Ask with photos or text and images. Crop or rotate images at any angle, correct OCR text and formulas, and grade handwritten work while retaining the original.
 - 📎 Ask about PDF, Word, PowerPoint, TXT, Markdown, CSV and XLSX files; select PDF pages or Excel sheets, with originals included in backups.
 - 🤖 Stream answers, ask with images and practise similar questions. Quote text to use follow-up prompts, jump to its source and return. Supports formulas, tables, enlarged SVG diagrams and swiping through images from the same batch. Bookmark key passages and find selected text in original PDF pages.
-- 🌐 Optional web search, link reading and answer sources.
+- 💬 The chat toolbar shows when a request is sending, waiting for a reply, thinking, searching the web or generating an answer. Preview alignment, bold, italic, underline, strikethrough, superscript and subscript as you type. Press and hold your latest question to edit and resend it.
+- 🌐 If you let AI decide when to use the web, it can search or read links as needed and show its sources.
 - 📤 Export selected messages or all Q&A as a text PDF or paged PNG images.
-- 🧠 Choose fast or thinking mode, set AI output language, and toggle instructions by subject; export and import instructions separately.
+- 🧠 Solutions use deepseek-flash in Thinking mode by default. You can switch to Fast mode, choose the response language and manage instructions by subject. Instructions can be imported and exported.
 - 📚 Organize notebook entries with categories, tags and batch actions. Resume a practice session or repeat the questions you found difficult.
 - 🕘 Find solutions and grading by keyword and date, then continue the conversation; keeps the latest 200 entries within 30 days.
 - 🏷 Organize tags with AI suggestions, merge previews and undo.
-- 📖 Spaced review, daily reminders and learning statistics.
-- 🌐 Five interface languages, with themes, wallpaper backgrounds and adjustable text size.
+- 📖 Spaced review with saved daily progress. Start today's pending reviews from Statistics. When OCR text is available, review cards show it alongside the original image.
+- 🎨 Choose from five interface languages, adjust wallpaper and text size, and preview primary and secondary colours. The secondary colour is used for question bubbles and the quotes inside them.
 - 📦 Manual and daily automatic backups, restore, and split archives for large backups.
 - 💾 Keep input drafts, retry failed saves, recover interrupted conversations and undo deletions.
-- ⬆️ Check stable and optional beta updates, view update prompts, use delta and background downloads, and verify before installation.
+- ⬆️ Check stable and optional beta updates, resume delta downloads, switch to a mirror and verify packages before installation.
 - 📥 Share 1–2 images from other apps, choose solving or grading, then crop in order.
 - 🔎 Tap a notebook search excerpt to jump to the match in the question or answer.
 
@@ -56,25 +57,20 @@ Selected PDF pages and whole Word/PowerPoint files upload to DeepSeek for parsin
 
 ## Technology
 
-Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.11.01**) · MVVM · Room **3.0.3** (DB v11) · Retrofit **3.0.0** / OkHttp **5.5.1** (SSE) · kotlinx.serialization **1.13.0** · CameraX **1.7.0** · WebView / KaTeX **0.19.1** · Navigation Compose **2.10.2** · Lifecycle **2.11.1** · WorkManager **2.12.0** (backups and periodic update checks) · AlarmManager · Android Keystore.
+Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.12.00**) · MVVM · Room **3.0.3** (DB v11) · Retrofit **3.0.0** / OkHttp **5.5.1** (SSE) · kotlinx.serialization **1.13.0** · CameraX **1.7.0** · WebView / KaTeX **0.19.1** · Navigation Compose **2.10.2** · Lifecycle **2.11.1** · WorkManager **2.12.0** (backups and periodic update checks) · AlarmManager · Android Keystore.
 
-AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSdk **37.1** / targetSdk **37**, minSdk **36** (Android **16+**), build-tools **36.0.0**. Bak v4 uses native ZIP / DEFLATE and imports v3 JSON. See [DATA_SCHEMA.md](../DATA_SCHEMA.md).
+AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSdk **37.1** / targetSdk **37**, minSdk **36** (Android **16+**), build-tools **36.0.0**. Bak v4 uses native ZIP / DEFLATE and imports v3 JSON. See [DATA_SCHEMA.md](../DATA_SCHEMA.md).
 
 ## Version history
 
 
-### v0.7.9_beta2
+### v0.7.9
 
-- 🎨 Added a separate secondary colour, enabled by default in green, with presets, a custom picker and a live preview.
-- 💬 Quotes are easier to distinguish from AI reply bubbles in light and dark themes.
-- 🧠 Thinking mode is now the default. Reorganised settings, added a web search switch and clarified the options.
-- 📌 `versionCode` **165**.
-
-### v0.7.9_beta
-
-- 🎨 Improved light and dark conversation colors, with clearer reasoning, quotes, and message actions.
-- 💬 Grouped the status line and input tools on one surface, let status messages wrap, and refined selection, floating, and review controls.
-- 📌 `versionCode` **164**.
+- 🎨 Pick a secondary colour for question bubbles and quotes within bubbles. It starts enabled in green and supports custom colours and live previews.
+- 💬 Improved readability in light and dark themes, with distinct quotes and refinements to reasoning, status messages, selection and review controls.
+- 🧠 Thinking mode is the default and saved choices are respected. Added a switch to let AI decide when to use the web and reorganised settings.
+- 🛠️ Updated build tools and UI dependencies and improved the colour palette layout on narrow screens.
+- 📌 `versionCode` **166**.
 
 ### v0.7.8.3
 

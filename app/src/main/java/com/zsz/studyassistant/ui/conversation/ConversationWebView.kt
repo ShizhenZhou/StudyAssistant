@@ -129,7 +129,10 @@ fun ConversationWebView(
     // 只会捕获首次组合时的那份 dark（与上面回调闭包是同一类坑）。
     val currentDark by rememberUpdatedState(dark)
     val scheme = MaterialTheme.colorScheme
-    val currentColors by rememberUpdatedState(remember(scheme, dark) { conversationColors(scheme, dark).webOptions() })
+    val bubbleTheme = LocalBubbleTheme.current
+    val currentColors by rememberUpdatedState(remember(scheme, dark, bubbleTheme) {
+        conversationColors(scheme, dark, bubbleTheme).webOptions()
+    })
     val currentScale by rememberUpdatedState(fontScale)
     val currentThinkPref by rememberUpdatedState(thinkPref)
     val currentOnThinkToggled by rememberUpdatedState(onThinkToggled)
