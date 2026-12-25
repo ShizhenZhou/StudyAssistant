@@ -2,10 +2,7 @@ package com.zsz.studyassistant.data
 
 import android.content.Context
 
-/**
- * 拍照相关的小偏好（与主题/语言共用 "settings" 这个 SharedPreferences）。
- * 目前只存「单张 / 两张」模式：记住用户上次的选择，下次进页面直接沿用。
- */
+/** 拍照和解题偏好，与主题、语言共用 settings。 */
 object CapturePrefs {
     private const val PREFS = "settings"
     private const val KEY_SOLVE_DOUBLE = "camera_double_mode"   // 拍照搜题页
@@ -13,19 +10,19 @@ object CapturePrefs {
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** 拍照搜题页：上次是否为「两张」模式 */
     // ---- 用户自定义 Prompt（附加到每次 AI 请求，用于"只给思路/指定语言/更详细…"等个人要求）----
     private const val KEY_CUSTOM_PROMPT = "custom_prompt"
     fun customPrompt(c: Context): String = prefs(c).getString(KEY_CUSTOM_PROMPT, "") ?: ""
     fun setCustomPrompt(c: Context, v: String) =
         prefs(c).edit().putString(KEY_CUSTOM_PROMPT, v).apply()
-    // ---- 解题模式（设置里叫「解题模式」，不是换模型）：flash=快速(不思考，默认) / reasoner=深度思考 ----
-    //      两者用的都是 deepseek-flash，只是请求体 thinking 开关不同
+    // 两种模式都使用 deepseek-flash。保留旧版明确选择的快速模式，缺省和未知值都开启思考。
     private const val KEY_SOLVE_MODEL = "solve_model"
-    fun solveModel(c: Context): String = prefs(c).getString(KEY_SOLVE_MODEL, "flash") ?: "flash"
-    fun setSolveModel(c: Context, v: String) = prefs(c).edit().putString(KEY_SOLVE_MODEL, v).apply()
+    fun thinkingEnabled(c: Context): Boolean = prefs(c).getString(KEY_SOLVE_MODEL, null) != "flash"
+    fun setThinkingEnabled(c: Context, enabled: Boolean) =
+        prefs(c).edit().putString(KEY_SOLVE_MODEL, if (enabled) "reasoner" else "flash").apply()
     fun webEnabled(c: Context): Boolean = prefs(c).getBoolean("ai_web_enabled", false)
     fun setWebEnabled(c: Context, value: Boolean) = prefs(c).edit().putBoolean("ai_web_enabled", value).apply()
+    /** 拍照搜题页：上次是否为「两张」模式 */
     fun solveDouble(c: Context): Boolean = prefs(c).getBoolean(KEY_SOLVE_DOUBLE, false)
 
     fun setSolveDouble(c: Context, v: Boolean) =

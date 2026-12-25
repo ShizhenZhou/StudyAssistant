@@ -173,7 +173,7 @@ class TagMergeViewModel(app: Application) : AndroidViewModel(app) {
         val hasKey = try { KeyManager.getApiKey().isNotBlank() } catch (_: Exception) { false }
         if (!hasKey) { errorHttpCode = null; errorKey = "tagMerge.needKey"; return }
         analysisBusy = true; errorKey = null; errorHttpCode = null; noticeKey = null; prepared = null
-        val thinking = CapturePrefs.solveModel(getApplication()) != "flash"
+        val thinking = CapturePrefs.thinkingEnabled(getApplication())
         val recordId = UUID.randomUUID().toString()
         val startedAt = System.currentTimeMillis()
         val startedClock = SystemClock.elapsedRealtime()

@@ -76,7 +76,7 @@ internal class ConversationGeneration(
                                 if (current()) events.body(parsed.body, parsed.thinking, checkpoint)
                             }
                         },
-                        thinkingEnabled = CapturePrefs.solveModel(app) != "flash", owner = owner,
+                        thinkingEnabled = CapturePrefs.thinkingEnabled(app), owner = owner,
                         task = request.action, webEnabled = request.webEnabled, requestTitle = request.requestTitle,
                         onToolProgress = { key -> withContext(Dispatchers.Main) { if (current()) events.toolProgress(key) } },
                         onReasoning = { delta ->

@@ -208,12 +208,14 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.ui.platform.LocalDensity provides
                     androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * scaleFactor)
             ) {
+            val shade = if (viewModel.wallpaperBackground) viewModel.wallpaperShade else com.zsz.studyassistant.ui.WallpaperShade.STANDARD
+            val mainColor = viewModel.themeColor
+            val customColor = viewModel.customColor
+            val secondaryTheme = viewModel.secondaryTheme
             MaterialTheme(
-                // 配色：深色/浅色 + 用户选择的预设色板或自定义色（设置 → 应用主题）
-                colorScheme = com.zsz.studyassistant.ui.appColorScheme(
-                    dark, viewModel.themeColor, viewModel.customColor,
-                    if (viewModel.wallpaperBackground) viewModel.wallpaperShade else com.zsz.studyassistant.ui.WallpaperShade.STANDARD
-                ),
+                colorScheme = remember(dark, mainColor, customColor, shade, secondaryTheme) {
+                    com.zsz.studyassistant.ui.appColorScheme(dark, mainColor, customColor, shade, secondaryTheme)
+                },
                 // 字体：按钮/标签统一比 Material3 默认小 2sp（用户要求"所有按钮字号缩小 1~2 个字号"）
                 typography = com.zsz.studyassistant.ui.appTypography()
             ) {

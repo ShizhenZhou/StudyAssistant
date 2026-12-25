@@ -90,6 +90,8 @@
 | 会话消息（追问历史） | `questions.conversationJson`（TEXT） | 序列化后的 `ChatItem[]` |
 | 搜题记录（防"忘了存错题本"） | Room 数据库 `solve_sessions` 表 | 与错题本分表，共享永久题目编号；包含在当前 v4 压缩备份中（兼容导入 v3 JSON） |
 | 应用主题 | `SharedPreferences("settings")` 的 `theme` | system/light/dark |
+| 主题配色 | `settings.theme_color`、`theme_color_custom`、`theme_secondary_enabled`、`theme_secondary_color`、`theme_secondary_custom` | 主色默认紫色。副主题色默认开启，缺失或未知色值标识回退到绿色。两套预设标识和自定义 ARGB 独立保存，关闭副主题色时保留选择。仅保存于本机，不进入题库备份。 |
+| 解题模式与联网工具 | `settings.solve_model`、`ai_web_enabled` | 仅显式选择 `flash` 时使用快速模式。`reasoner`、缺失或未知模式使用思考模式。联网工具默认关闭，开启后按需调用。两个构建变体使用相同的本机偏好规则。 |
 | 系统壁纸背景（v0.6.8.2） | `settings.wallpaper_background: Boolean` | 缺失时 false；本机外观偏好，不包含在题库备份中；不改变主库或备份格式 |
 | 壁纸遮罩强度 | `settings.wallpaper_shade: String` | light / standard / strong；缺失或未知值使用 standard，保留原浅色 0.88 / 深色 0.90 遮罩。仅本机外观偏好，不纳入题库备份，不改变主库或备份格式 |
 | 科目显示顺序（v0.6.8.2） | `settings.category_order_custom: Boolean` / `category_order_ids: String` | 默认关闭自定义；逗号分隔的正科目 ID，`-1` 仅代表界面“未分类”。忽略重复/损坏/已删除项，新科目追加；仅本机偏好，不修改 categories 表、不包含在题库备份中 |

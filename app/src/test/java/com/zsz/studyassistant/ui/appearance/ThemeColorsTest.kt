@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ThemeColorsTest {
@@ -14,17 +17,54 @@ class ThemeColorsTest {
         return (maxOf(x, y) + .05f) / (minOf(x, y) + .05f)
     }
 
+    @Test fun secondaryColourIsIndependentAndDoesNotTintTheReadingSurface() {
+        val defaults = SecondaryTheme()
+        assertTrue(defaults.enabled)
+        assertEquals(AppThemeColor.GREEN, defaults.color)
+        assertNull(suggestedSecondary(AppThemeColor.DEFAULT.swatch, defaults.color.swatch))
+        for (preset in AppThemeColor.presets) {
+            val match = requireNotNull(suggestedSecondary(preset.swatch, preset.swatch))
+            assertNull(suggestedSecondary(preset.swatch, match.swatch))
+        }
+        for (dark in listOf(false, true)) {
+            fun scheme(secondary: SecondaryTheme) = appColorScheme(dark, AppThemeColor.DEFAULT, secondaryTheme = secondary)
+            val orange = defaults.copy(color = AppThemeColor.ORANGE)
+            val greenScheme = scheme(defaults)
+            val orangeScheme = scheme(orange)
+            assertEquals(greenScheme.primary, orangeScheme.primary)
+            val greenChat = conversationColors(greenScheme, dark)
+            val orangeChat = conversationColors(orangeScheme, dark)
+            assertEquals(greenChat.assistant, orangeChat.assistant)
+            assertEquals(greenChat.assistant.red, greenChat.assistant.blue, .001f)
+            assertNotEquals(greenChat.user, orangeChat.user)
+            assertNotEquals(greenChat.quoteAccent, orangeChat.quoteAccent)
+            for (chat in listOf(greenChat, orangeChat)) {
+                assertTrue("Quote needs a separate tone in dark=$dark",
+                    contrast(Color(chat.quote.toArgb()), Color(chat.assistant.toArgb())) >= 1.12f)
+            }
+            assertEquals(scheme(defaults.copy(enabled = false)).secondaryContainer,
+                scheme(orange.copy(enabled = false)).secondaryContainer)
+        }
+    }
+
     @Test fun conversationTextAndActionsAreReadableAfterWebColorConversion() {
         for (dark in listOf(false, true)) for (preset in AppThemeColor.entries) {
-            for (custom in listOf(0xFFFFFF00, 0xFFFFFFFF, 0xFF000000, 0xFF00FF00, 0xFF6750A4)) {
-                val c = conversationColors(appColorScheme(dark, preset, custom.toInt()), dark)
+            val options = listOf(SecondaryTheme(), SecondaryTheme(enabled = false)) +
+                AppThemeColor.presets.map { SecondaryTheme(color = it) } +
+                listOf(0xFFFFFF00, 0xFFFFFFFF, 0xFF000000, 0xFF00FF00, 0xFF6750A4).map {
+                    SecondaryTheme(color = AppThemeColor.CUSTOM, customArgb = it.toInt())
+                }
+            for (secondary in options) {
+                val custom = secondary.customArgb
+                val c = conversationColors(appColorScheme(dark, preset, custom, secondaryTheme = secondary), dark)
                 fun check(text: Color, background: Color) {
                     val ratio = contrast(Color(text.toArgb()), Color(background.toArgb()))
-                    assertTrue("dark=$dark preset=$preset custom=$custom contrast=$ratio", ratio >= 4.5f)
+                    assertTrue("dark=$dark preset=$preset secondary=$secondary contrast=$ratio", ratio >= 4.5f)
                 }
                 for (surface in listOf(c.assistant, c.user, c.quote, c.menu)) {
                     for (text in listOf(c.text, c.secondaryText, c.action)) check(text, surface)
                 }
+                check(c.quoteAccent, c.quote)
                 check(c.selectedText, c.action)
             }
         }

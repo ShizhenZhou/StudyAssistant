@@ -13,13 +13,13 @@
     /* 界面字号档位（C14）：1 = 标准；原生侧随「设置 → 应用主题 → 字号」注入 */
     --k:1;
     --fg:#211F26; --secondary-fg:#49454F; --action:#61499A; --on-action:#fff;
-    --bubble-ai:#F3EFF5; --bubble-user:#EDE3FC; --quote-bg:#F9F5FE;
-    --menu-bg:#ECE6F0; --msg-border:#CCC5D1;
+    --bubble-ai:#ECECEC; --bubble-user:#D6F4D6; --quote-bg:#F3FCF3; --quote-accent:#2E6C3A;
+    --menu-bg:#E7E7E7; --msg-border:#CCC5D1;
   }
   body.dark{
     --fg:#E7E0EA; --secondary-fg:#CAC4D0; --action:#D0BCFF; --on-action:#20133D;
-    --bubble-ai:#2A2730; --bubble-user:#312347; --quote-bg:#343039;
-    --menu-bg:#38333E; --msg-border:#514A58;
+    --bubble-ai:#2B2B2B; --bubble-user:#17341B; --quote-bg:#40473F; --quote-accent:#9ED69C;
+    --menu-bg:#353535; --msg-border:#514A58;
   }
   html,body{margin:0;padding:0;background:transparent;color:var(--fg);}
   /* --k = 界面字号档位（C14）：原生侧按"设置 → 应用主题 → 字号"注入，1 = 标准；只缩放文字，不缩放图片 */
@@ -44,7 +44,7 @@
     background:transparent;color:inherit;font:inherit;font-size:calc(14px * var(--k));}
   .message-actions-menu button:active{background:var(--bubble-ai);}
   .quoted-text{position:relative;background:var(--quote-bg);color:var(--secondary-fg);
-    border-inline-start:3px solid var(--action);border-radius:6px;padding:8px 10px;margin:2px 0 8px;overflow-wrap:anywhere;}
+    border-inline-start:3px solid var(--quote-accent);border-radius:6px;padding:8px 10px;margin:2px 0 8px;overflow-wrap:anywhere;}
   .quoted-text > :first-child{margin-top:0;}
   .quoted-text > :last-child{margin-bottom:0;}
   .quote-jump-highlight{position:absolute;pointer-events:none;user-select:none;background:rgba(255,183,55,.34);border-radius:4px;z-index:2;}
@@ -1022,7 +1022,7 @@ function patchMessages(prefix, tail, sel, labels, dark, scale, thinkPref, colors
   renderedKeys = renderedKeys.slice(0, prefix);
   renderMessages(messageSources.slice(0, prefix).concat(tail), sel, labels, dark, scale, thinkPref, colors);
 }
-var conversationColorProperties = {assistant:'--bubble-ai',user:'--bubble-user',quote:'--quote-bg',
+var conversationColorProperties = {assistant:'--bubble-ai',user:'--bubble-user',quote:'--quote-bg',quoteAccent:'--quote-accent',
   text:'--fg',secondaryText:'--secondary-fg',action:'--action',menu:'--menu-bg',border:'--msg-border',selectedText:'--on-action'};
 var appliedConversationColors = '';
 function applyConversationColors(colors){

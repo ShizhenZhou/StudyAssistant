@@ -89,8 +89,8 @@ internal fun InputFormatControls(draft: SolveInputDraft, enabled: Boolean) {
     val palette = MaterialTheme.colorScheme
     val toggleColors = IconButtonDefaults.iconToggleButtonColors(
         contentColor = palette.onSurfaceVariant,
-        checkedContainerColor = palette.primaryContainer,
-        checkedContentColor = palette.onPrimaryContainer
+        checkedContainerColor = palette.secondaryContainer,
+        checkedContentColor = palette.onSecondaryContainer
     )
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),

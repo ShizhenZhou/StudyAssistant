@@ -13,6 +13,9 @@ import androidx.lifecycle.viewModelScope
 import com.zsz.studyassistant.data.AiLang
 import com.zsz.studyassistant.data.AiLangStore
 import com.zsz.studyassistant.data.AppDatabase
+import com.zsz.studyassistant.data.CapturePrefs
+import com.zsz.studyassistant.ui.AppThemeColor
+import com.zsz.studyassistant.ui.SecondaryTheme
 import com.zsz.studyassistant.data.Category
 import com.zsz.studyassistant.data.StatsSnapshot
 import com.zsz.studyassistant.data.StudyStatistics
@@ -211,13 +214,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 应用主题配色（预设色板，默认紫色）----
     var themeColor by mutableStateOf(
-        com.zsz.studyassistant.ui.AppThemeColor.fromId(
+        AppThemeColor.fromId(
             app.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
                 .getString("theme_color", null)
         )
     )
         private set
-    fun updateThemeColor(c: com.zsz.studyassistant.ui.AppThemeColor) {
+    fun updateThemeColor(c: AppThemeColor) {
         themeColor = c
         getApplication<Application>().getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
             .edit().putString("theme_color", c.id).apply()
@@ -231,11 +234,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun updateCustomColor(argb: Int) {
         customColor = argb
-        themeColor = com.zsz.studyassistant.ui.AppThemeColor.CUSTOM
+        themeColor = AppThemeColor.CUSTOM
         getApplication<Application>().getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
             .edit()
             .putInt("theme_color_custom", argb)
-            .putString("theme_color", com.zsz.studyassistant.ui.AppThemeColor.CUSTOM.id)
+            .putString("theme_color", AppThemeColor.CUSTOM.id)
+            .apply()
+    }
+
+    var secondaryTheme by mutableStateOf(
+        app.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).let { prefs ->
+            val defaults = SecondaryTheme()
+            SecondaryTheme(
+                enabled = prefs.getBoolean("theme_secondary_enabled", defaults.enabled),
+                color = AppThemeColor.fromId(prefs.getString("theme_secondary_color", null), defaults.color),
+                customArgb = prefs.getInt("theme_secondary_custom", defaults.customArgb)
+            )
+        }
+    )
+        private set
+
+    fun updateSecondaryTheme(value: SecondaryTheme) {
+        secondaryTheme = value
+        getApplication<Application>().getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("theme_secondary_enabled", value.enabled)
+            .putString("theme_secondary_color", value.color.id)
+            .putInt("theme_secondary_custom", value.customArgb)
             .apply()
     }
 
@@ -1373,29 +1398,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    /**
-     * 回到主页时调用：清空所有拍摄/框选缓存 ——
-     * 内存里的框选队列、已框结果、待框路径、追问附图，以及缓存目录里的临时图片文件。
-     * （用户要求：回主页不保留任何"已框或未框"的图）
-     */
-    /**
-     * 中止当前生成并清掉流式/思考状态。
-     * 用于：**从解题页返回主页**、开始新会话时 —— 否则"回到主页后 AI 还在思考"，
-     * 再进图文提问会看到上一轮仍在流式。
-     */
-    /** 当前是否开启思考模式（设置 → AI 配置 → **解题模式**）：快速=关闭 → 界面不渲染思考块 */
-    var webEnabled by mutableStateOf(com.zsz.studyassistant.data.CapturePrefs.webEnabled(getApplication()))
+
+    var thinkingEnabled by mutableStateOf(CapturePrefs.thinkingEnabled(app))
+        private set
+    fun updateThinkingEnabled(enabled: Boolean) {
+        thinkingEnabled = enabled
+        CapturePrefs.setThinkingEnabled(getApplication(), enabled)
+    }
+
+    var webEnabled by mutableStateOf(CapturePrefs.webEnabled(getApplication()))
         private set
     fun updateWebEnabled(value: Boolean) {
         if (busy || streamInterrupted) return
         webEnabled = value
-        com.zsz.studyassistant.data.CapturePrefs.setWebEnabled(getApplication(), value)
+        CapturePrefs.setWebEnabled(getApplication(), value)
     }
     var toolProgress by mutableStateOf<String?>(null)
         private set
     private var completedAiContext: com.zsz.studyassistant.data.AiResponseContext? = null
-    val thinkingEnabled: Boolean get() = com.zsz.studyassistant.data.CapturePrefs.solveModel(getApplication()) != "flash"
 
+    /** 离开解题页或开启新会话时，中止生成并清掉流式和思考状态。 */
     fun stopActiveGeneration() {
         cancelImageSubmission()
         classificationOwner = null
@@ -1416,6 +1438,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         completedAiContext = null
         stopping?.let { com.zsz.studyassistant.data.AnswerForegroundService.stop(getApplication(), it.id) }
     }
+
+    /** 回到主页时清空拍摄和框选缓存。 */
     fun clearCaptureCaches() {
         cancelCropFlow()
         pendingImagePath = null
@@ -1633,7 +1657,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (preserveInput && !flushInputDraft()) return false
         cancelImageSubmission()
         inputDraftObserver?.cancel(); inputDraftRestore?.cancel(); sentEditObserver?.cancel()
-        webEnabled = com.zsz.studyassistant.data.CapturePrefs.webEnabled(getApplication())
+        webEnabled = CapturePrefs.webEnabled(getApplication())
         attachmentCropFlow?.cancelCropFlow()
         attachmentCropFlow = null
         sentMessageEdit = null

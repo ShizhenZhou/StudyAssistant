@@ -618,7 +618,7 @@ private val B0_ZH = mapOf(
     "settings.title" to "设置",
     "settings.api" to "🔑 API 与用量",
     "settings.group.general" to "通用",
-    "settings.group.personalize" to "个性化",
+    "settings.group.maintenance" to "数据与应用",
     "settings.group.notifyBackground" to "🔔 通知与后台",
     "settings.aiCrop" to "🤖 AI 配置",
     "settings.aiCrop.enable" to "✂️ 自动 AI 切图",
@@ -627,22 +627,37 @@ private val B0_ZH = mapOf(
     "settings.customPrompt" to "✍️ 自定义要求（Prompt）",
     "settings.customPrompt.desc" to "写在这里的要求会附加到每次 AI 提问中。例如：只给思路不要直接给答案 / 步骤编号并写清依据 / 用更简洁的语言 / 优先用我课本的符号习惯…（留空即不生效）",
     "settings.solveModel" to "🧠 解题模式",
-    "settings.solveModel.desc" to "快速模式关闭思考；思考模式先思考再作答，可能耗时更长、消耗更多 token。两种模式都使用 deepseek-flash。",
-    "ai.web.toggle" to "联网",
-    "ai.web.description" to "允许 AI 搜索和阅读链接；工具另行计费。普通解题可关闭。",
+    "settings.solveModel.desc" to "两种模式都使用 deepseek-flash。思考模式先推理再作答，可能耗时更长、消耗更多 token。快速模式跳过思考。",
+    "settings.solveModel.quality" to "选用快速模式会降低生成质量。",
+    "ai.web.toggle" to "自动判断是否联网",
+    "ai.web.description" to "开启后，AI 会按需搜索网页或阅读链接，工具另行计费。关闭后，提问仍需连接网络。",
     "ai.web.searching" to "正在联网搜索……",
     "ai.web.reading" to "正在阅读网页……",
     "ai.web.processing" to "正在整理联网资料……",
     "ai.web.sources" to "参考来源",
     "ai.usage.tools" to "缓存命中 tokens：{c}；工具计费次数：搜索 {s} / 网页读取 {f} / 图片搜索 {i}",
-    "settings.solveModel.flash" to "快速模式（关闭思考）",
-    "settings.solveModel.reasoner" to "思考模式（开启思考）",
+    "settings.solveModel.flash" to "快速模式",
+    "settings.solveModel.reasoner" to "思考模式（默认）",
     "settings.aiCrop.desc" to "滑到最右端，越过 5 秒后的阻尼即可选择 ∞。手动调框、换图或离开可结束等待。",
     "settings.aiCrop.snapHint" to "磁吸点：500 ms · 1 s · 3 s",
     "settings.lang" to "🌐 语言设置",
     "settings.theme" to "🎨 外观与语言",
     "settings.theme.mode" to "主题模式",
-    "settings.theme.color" to "主题配色",
+    "settings.theme.color" to "主题色",
+    "settings.theme.secondary" to "副主题色",
+    "settings.theme.secondaryHint" to "用于提问气泡、引用和部分选中状态。关闭后跟随主题色。",
+    "settings.theme.suggestion" to "试试搭配{color}",
+    "settings.theme.actions" to "主要操作",
+    "settings.theme.question" to "我的提问",
+    "settings.theme.answer" to "AI 回答",
+    "theme.color.purple" to "紫色",
+    "theme.color.blue" to "蓝色",
+    "theme.color.teal" to "青色",
+    "theme.color.green" to "绿色",
+    "theme.color.orange" to "橙色",
+    "theme.color.red" to "红色",
+    "theme.color.pink" to "粉色",
+    "theme.color.indigo" to "靛蓝色",
     "settings.theme.custom" to "自定义颜色",
     "settings.theme.wallpaper" to "显示系统壁纸",
     "settings.theme.wallpaperHint" to "在半透明背景后显示壁纸，卡片和正文保持清晰。",
@@ -756,7 +771,7 @@ private val B0_EN = mapOf(
     "settings.title" to "Settings",
     "settings.api" to "🔑 API & usage",
     "settings.group.general" to "General",
-    "settings.group.personalize" to "Personalization",
+    "settings.group.maintenance" to "Data & app",
     "settings.group.notifyBackground" to "🔔 Notifications & background",
     "settings.aiCrop" to "🤖 AI settings",
     "settings.aiCrop.enable" to "✂️ Automatic AI cropping",
@@ -765,22 +780,37 @@ private val B0_EN = mapOf(
     "settings.customPrompt" to "✍️ Custom instructions",
     "settings.customPrompt.desc" to "Anything written here is appended to every AI request. For example: give hints only, no full answer / number the steps and state the reasoning / use more concise language … (leave empty to disable)",
     "settings.solveModel" to "🧠 Solve mode",
-    "settings.solveModel.desc" to "Fast mode disables thinking. Thinking mode reasons before answering and may take longer and use more tokens. Both use deepseek-flash.",
-    "ai.web.toggle" to "Web",
-    "ai.web.description" to "Allow AI to search and read links. Tools are billed separately; optional for ordinary questions.",
+    "settings.solveModel.desc" to "Both modes use deepseek-flash. Thinking mode reasons before answering and may take longer and use more tokens. Fast mode skips reasoning.",
+    "settings.solveModel.quality" to "Fast mode reduces response quality.",
+    "ai.web.toggle" to "Let AI decide when to use the web",
+    "ai.web.description" to "AI can search the web or read links as needed. These tools cost extra. Asking questions still requires an internet connection when this is off.",
     "ai.web.searching" to "Searching the web……",
     "ai.web.reading" to "Reading web pages……",
     "ai.web.processing" to "Processing web results……",
     "ai.web.sources" to "Sources",
     "ai.usage.tools" to "Cached tokens: {c}; billed tools: searches {s} / page reads {f} / image searches {i}",
-    "settings.solveModel.flash" to "Fast mode (thinking off)",
-    "settings.solveModel.reasoner" to "Thinking mode (thinking on)",
+    "settings.solveModel.flash" to "Fast mode",
+    "settings.solveModel.reasoner" to "Thinking mode (default)",
     "settings.aiCrop.desc" to "Slide past the stop after 5 s to select ∞. Adjust the crop, switch images or leave to stop waiting.",
     "settings.aiCrop.snapHint" to "Snap points: 500 ms · 1 s · 3 s",
     "settings.lang" to "🌐 Language",
     "settings.theme" to "🎨 Appearance & language",
     "settings.theme.mode" to "Theme mode",
-    "settings.theme.color" to "Theme colour",
+    "settings.theme.color" to "Primary colour",
+    "settings.theme.secondary" to "Secondary colour",
+    "settings.theme.secondaryHint" to "Used for your questions, quotes and some selections. Turn off to match the primary colour.",
+    "settings.theme.suggestion" to "Try pairing with {color}",
+    "settings.theme.actions" to "Actions",
+    "settings.theme.question" to "My question",
+    "settings.theme.answer" to "AI answer",
+    "theme.color.purple" to "Purple",
+    "theme.color.blue" to "Blue",
+    "theme.color.teal" to "Teal",
+    "theme.color.green" to "Green",
+    "theme.color.orange" to "Orange",
+    "theme.color.red" to "Red",
+    "theme.color.pink" to "Pink",
+    "theme.color.indigo" to "Indigo",
     "settings.theme.custom" to "Custom colour",
     "settings.theme.wallpaper" to "Show system wallpaper",
     "settings.theme.wallpaperHint" to "Show your wallpaper behind a translucent background while keeping cards and text readable.",
@@ -894,7 +924,7 @@ private val B0_JA = mapOf(
     "settings.title" to "設定",
     "settings.api" to "🔑 API と使用量",
     "settings.group.general" to "一般",
-    "settings.group.personalize" to "パーソナライズ",
+    "settings.group.maintenance" to "データとアプリ",
     "settings.group.notifyBackground" to "🔔 通知とバックグラウンド",
     "settings.aiCrop" to "🤖 AI 設定",
     "settings.aiCrop.enable" to "✂️ 自動 AI 切り抜き",
@@ -903,22 +933,37 @@ private val B0_JA = mapOf(
     "settings.customPrompt" to "✍️ カスタム指示",
     "settings.customPrompt.desc" to "ここに書いた内容は毎回の AI 質問に追加されます。例：考え方だけ／手順に番号と根拠／より簡潔に…（空欄なら無効）",
     "settings.solveModel" to "🧠 解答モード",
-    "settings.solveModel.desc" to "高速モードは思考を無効化。思考モードは推論後に回答し、時間とトークンが増える場合があります。どちらも deepseek-flash を使用。",
-    "ai.web.toggle" to "ウェブ検索",
-    "ai.web.description" to "AI に検索とリンク閲覧を許可します。ツールは別料金です。通常の問題ではオフにできます。",
+    "settings.solveModel.desc" to "どちらも deepseek-flash を使用します。思考モードは推論してから回答するため、時間とトークンの消費が増える場合があります。高速モードは推論を省略します。",
+    "settings.solveModel.quality" to "高速モードを選ぶと回答の品質が低下します。",
+    "ai.web.toggle" to "ウェブ利用の要否を自動で判断",
+    "ai.web.description" to "AI が必要に応じてウェブを検索したりリンク先を読んだりします。ツールは別料金です。オフでも質問にはインターネット接続が必要です。",
     "ai.web.searching" to "ウェブを検索しています……",
     "ai.web.reading" to "ウェブページを読んでいます……",
     "ai.web.processing" to "検索結果を整理しています……",
     "ai.web.sources" to "参照元",
     "ai.usage.tools" to "キャッシュ tokens：{c}；課金回数：検索 {s} / ページ閲覧 {f} / 画像検索 {i}",
-    "settings.solveModel.flash" to "高速モード（思考オフ）",
-    "settings.solveModel.reasoner" to "思考モード（思考オン）",
+    "settings.solveModel.flash" to "高速モード",
+    "settings.solveModel.reasoner" to "思考モード（既定）",
     "settings.aiCrop.desc" to "5秒の先の段差を越えると ∞ になります。手動調整、画像の切り替え、終了で待機を中止できます。",
     "settings.aiCrop.snapHint" to "スナップ点：500 ms · 1 s · 3 s",
     "settings.lang" to "🌐 言語設定",
     "settings.theme" to "🎨 外観と言語",
     "settings.theme.mode" to "テーマモード",
-    "settings.theme.color" to "テーマカラー",
+    "settings.theme.color" to "メインカラー",
+    "settings.theme.secondary" to "サブカラー",
+    "settings.theme.secondaryHint" to "質問の吹き出し、引用、一部の選択表示に使います。オフにするとメインカラーに合わせます。",
+    "settings.theme.suggestion" to "{color}と組み合わせる",
+    "settings.theme.actions" to "主な操作",
+    "settings.theme.question" to "自分の質問",
+    "settings.theme.answer" to "AI の回答",
+    "theme.color.purple" to "紫",
+    "theme.color.blue" to "青",
+    "theme.color.teal" to "青緑",
+    "theme.color.green" to "緑",
+    "theme.color.orange" to "オレンジ",
+    "theme.color.red" to "赤",
+    "theme.color.pink" to "ピンク",
+    "theme.color.indigo" to "藍色",
     "settings.theme.custom" to "カスタムカラー",
     "settings.theme.wallpaper" to "システムの壁紙を表示",
     "settings.theme.wallpaperHint" to "半透明の背景の後ろに壁紙を表示し、カードと本文の読みやすさを保ちます。",
@@ -1032,7 +1077,7 @@ private val B0_KO = mapOf(
     "settings.title" to "설정",
     "settings.api" to "🔑 API 및 사용량",
     "settings.group.general" to "일반",
-    "settings.group.personalize" to "개인 설정",
+    "settings.group.maintenance" to "데이터 및 앱",
     "settings.group.notifyBackground" to "🔔 알림 및 백그라운드",
     "settings.aiCrop" to "🤖 AI 설정",
     "settings.aiCrop.enable" to "✂️ 자동 AI 자르기",
@@ -1041,22 +1086,37 @@ private val B0_KO = mapOf(
     "settings.customPrompt" to "✍️ 사용자 지정 지시",
     "settings.customPrompt.desc" to "여기에 쓴 내용은 모든 AI 질문에 추가됩니다. 예: 풀이 방향만/단계 번호와 근거/더 간결하게… (비우면 적용 안 됨)",
     "settings.solveModel" to "🧠 풀이 모드",
-    "settings.solveModel.desc" to "빠른 모드는 사고를 끕니다. 사고 모드는 추론 후 답하며 시간과 토큰 사용이 늘 수 있습니다. 모두 deepseek-flash를 사용합니다.",
-    "ai.web.toggle" to "웹 검색",
-    "ai.web.description" to "AI의 검색과 링크 읽기를 허용합니다. 도구는 별도 과금되며 일반 문제에서는 끌 수 있습니다.",
+    "settings.solveModel.desc" to "두 모드 모두 deepseek-flash를 사용합니다. 사고 모드는 추론 후 답하므로 시간과 토큰이 더 들 수 있습니다. 빠른 모드는 추론을 건너뜁니다.",
+    "settings.solveModel.quality" to "빠른 모드를 선택하면 답변 품질이 낮아집니다.",
+    "ai.web.toggle" to "웹 사용 여부 자동 판단",
+    "ai.web.description" to "AI가 필요할 때 웹을 검색하거나 링크를 읽습니다. 도구는 별도로 과금됩니다. 꺼도 질문하려면 인터넷 연결이 필요합니다.",
     "ai.web.searching" to "웹 검색 중……",
     "ai.web.reading" to "웹 페이지를 읽는 중……",
     "ai.web.processing" to "웹 검색 결과를 정리하는 중……",
     "ai.web.sources" to "출처",
     "ai.usage.tools" to "캐시 tokens: {c}; 과금 횟수: 검색 {s} / 페이지 읽기 {f} / 이미지 검색 {i}",
-    "settings.solveModel.flash" to "빠른 모드(사고 끔)",
-    "settings.solveModel.reasoner" to "사고 모드(사고 켬)",
+    "settings.solveModel.flash" to "빠른 모드",
+    "settings.solveModel.reasoner" to "사고 모드(기본값)",
     "settings.aiCrop.desc" to "5초 뒤의 걸림 구간을 지나 오른쪽 끝으로 밀면 ∞를 선택합니다. 영역 조정, 이미지 전환 또는 화면 종료로 대기를 끝낼 수 있습니다.",
     "settings.aiCrop.snapHint" to "스냅 지점: 500 ms · 1 s · 3 s",
     "settings.lang" to "🌐 언어 설정",
     "settings.theme" to "🎨 외관 및 언어",
     "settings.theme.mode" to "테마 모드",
-    "settings.theme.color" to "테마 색상",
+    "settings.theme.color" to "기본 색상",
+    "settings.theme.secondary" to "보조 색상",
+    "settings.theme.secondaryHint" to "질문 말풍선, 인용문, 일부 선택 표시에 사용합니다. 끄면 기본 색상을 따릅니다.",
+    "settings.theme.suggestion" to "{color} 조합 사용해 보기",
+    "settings.theme.actions" to "주요 작업",
+    "settings.theme.question" to "내 질문",
+    "settings.theme.answer" to "AI 답변",
+    "theme.color.purple" to "보라색",
+    "theme.color.blue" to "파란색",
+    "theme.color.teal" to "청록색",
+    "theme.color.green" to "초록색",
+    "theme.color.orange" to "주황색",
+    "theme.color.red" to "빨간색",
+    "theme.color.pink" to "분홍색",
+    "theme.color.indigo" to "남색",
     "settings.theme.custom" to "사용자 지정 색",
     "settings.theme.wallpaper" to "시스템 배경화면 표시",
     "settings.theme.wallpaperHint" to "반투명 배경 뒤에 배경화면을 표시하며 카드와 본문의 가독성을 유지합니다.",
@@ -3121,12 +3181,12 @@ private val B10_ZH = mapOf(
         "· 📎 支持 PDF、Word、PPT、TXT、Markdown、CSV、XLSX 文件提问；可选 PDF 页面或 Excel 工作表，原件随备份保存。\n" +
         "· 🤖 流式解答、附图追问与同类题练习。选文引用后可用常用追问、查看原文并返回，支持公式、表格和 SVG 图形放大，同批图片可左右切换。可收藏重点，并在 PDF 附件中查找选文原页。\n" +
         "· 📤 选中或全部问答可导出为文字型 PDF 或分张 PNG。\n" +
-        "· 🧠 快速与思考模式，可设置 AI 输出语言、按科目启停自定义要求；要求可单独导入导出。\n" +
+        "· 🧠 解题使用 deepseek-flash，默认开启思考模式，可切换到快速模式。可设置 AI 输出语言，按科目启停自定义要求，也可单独导入导出这些要求。\n" +
         "· 📚 错题本支持分类、标签和批量管理。专项练习可中途续练，也可只重练薄弱题。\n" +
         "· 🕘 按关键词和时间查找解题与批改记录、继续追问，保留 30 天内最近 200 条。\n" +
         "· 🏷 标签整理支持 AI 建议、预览确认和合并撤销。\n" +
         "· 📖 间隔复习、每日提醒与学习统计。\n" +
-        "· 🌐 五种界面语言，可调整主题、壁纸背景和字号。\n" +
+        "· 🌐 五种界面语言，可分别设置主题色和副主题色，调整壁纸背景和字号。\n" +
         "· 📦 手动备份、每日自动备份与恢复，支持大备份分卷。\n" +
         "· 💾 输入草稿自动保留，保存失败可重试，中断对话可恢复，删除操作支持撤销。\n" +
         "· ⬆️ 应用内检查正式版和可选测试版，支持更新提示、差分与后台下载、安装前校验。\n" +
@@ -3201,12 +3261,12 @@ private val B10_EN = mapOf(
         "· 📎 Ask about PDF, Word, PowerPoint, TXT, Markdown, CSV and XLSX files; select PDF pages or Excel sheets, with originals included in backups.\n" +
         "· 🤖 Stream answers, ask with images and practise similar questions. Quote text to use follow-up prompts, jump to its source and return. Supports formulas, tables, enlarged SVG diagrams and swiping through images from the same batch. Bookmark key passages and find selected text in original PDF pages.\n" +
         "· 📤 Export selected messages or all Q&A as a text PDF or paged PNG images.\n" +
-        "· 🧠 Choose fast or thinking mode, set AI output language, and toggle instructions by subject; export and import instructions separately.\n" +
+        "· 🧠 Solutions use deepseek-flash in Thinking mode by default. You can switch to Fast mode, choose the response language and enable instructions by subject. Instructions can be imported and exported separately.\n" +
         "· 📚 Organize notebook entries with categories, tags and batch actions. Resume a practice session or repeat the questions you found difficult.\n" +
         "· 🕘 Find solutions and grading by keyword and date, then continue the conversation; keeps the latest 200 entries within 30 days.\n" +
         "· 🏷 Organize tags with AI suggestions, merge previews and undo.\n" +
         "· 📖 Spaced review, daily reminders and learning statistics.\n" +
-        "· 🌐 Five interface languages, with themes, wallpaper backgrounds and adjustable text size.\n" +
+        "· 🌐 Choose from five interface languages, set primary and secondary colours independently and adjust wallpaper and text size.\n" +
         "· 📦 Manual and daily automatic backups, restore, and split archives for large backups.\n" +
         "· 💾 Keep input drafts, retry failed saves, recover interrupted conversations and undo deletions.\n" +
         "· ⬆️ Check stable and optional beta updates, view update prompts, use delta and background downloads, and verify before installation.\n" +
@@ -3281,12 +3341,12 @@ private val B10_JA = mapOf(
         "· 📎 PDF・Word・PowerPoint・TXT・Markdown・CSV・XLSX で質問。PDF のページや Excel のシートを選択でき、原本もバックアップします。\n" +
         "· 🤖 逐次解答、画像付き質問、類似問題の練習。引用した箇所には定型の質問を使え、引用元と質問の位置を往復できます。数式・表・SVG 図の拡大と、同じ組の画像のスワイプ表示に対応。 要点の保存や、選択文の PDF 原文ページ検索にも対応。\n" +
         "· 📤 選択した問答または全問答をテキスト PDF または分割 PNG に出力。\n" +
-        "· 🧠 高速・思考モード、AI 出力言語、科目別カスタム指示に対応。指示は個別に書き出し・読み込みできます。\n" +
+        "· 🧠 解答には deepseek-flash を使います。既定の思考モードから高速モードに切り替えられます。AI の出力言語と科目別のカスタム指示を設定でき、指示は個別に書き出し・読み込みできます。\n" +
         "· 📚 間違いノートは分類・タグ・一括操作に対応。演習を途中から再開したり、苦手な問題だけを解き直したりできます。\n" +
         "· 🕘 キーワードと期間で解答・添削履歴を探して追加質問。30日以内の最新200件を保存。\n" +
         "· 🏷 AIの提案、統合前の確認、取り消しに対応したタグ整理。\n" +
         "· 📖 間隔を空けた復習、毎日の通知と学習統計。\n" +
-        "· 🌐 5言語の画面表示、テーマ・壁紙背景・文字サイズの調整。\n" +
+        "· 🌐 5言語の画面表示に対応。メインカラーとサブカラーを個別に設定し、壁紙や文字サイズも調整できます。\n" +
         "· 📦 手動・毎日の自動バックアップと復元。大きなバックアップは分割可能。\n" +
         "· 💾 入力下書きの保存、保存失敗の再試行、中断した会話の復元、削除の取り消し。\n" +
         "· ⬆️ 正式版と任意のテスト版の更新確認、更新ダイアログ、差分・バックグラウンドダウンロードとインストール前の検証。\n" +
@@ -3361,12 +3421,12 @@ private val B10_KO = mapOf(
         "· 📎 PDF·Word·PowerPoint·TXT·Markdown·CSV·XLSX 파일 질문을 지원합니다. PDF 페이지나 Excel 시트를 선택하고 원본도 백업합니다.\n" +
         "· 🤖 스트리밍 답변, 이미지 질문과 유사 문제 연습. 인용한 글에 후속 질문 예시를 쓰거나 인용문과 원문 사이를 이동할 수 있으며 수식, 표, SVG 그림 확대와 같은 묶음 이미지의 좌우 넘기기를 지원합니다. 핵심 내용을 저장하고 PDF 원문에서 선택한 구절을 찾을 수 있습니다.\n" +
         "· 📤 선택한 문답 또는 전체 문답을 텍스트 PDF나 분할 PNG로 내보냅니다.\n" +
-        "· 🧠 빠른 모드와 생각 모드, AI 출력 언어 및 과목별 지시 설정. 지시는 별도로 내보내고 가져올 수 있습니다.\n" +
+        "· 🧠 deepseek-flash로 문제를 풉니다. 기본 사고 모드에서 빠른 모드로 전환할 수 있습니다. AI 답변 언어와 과목별 지시를 설정하고 지시를 별도로 내보내거나 가져올 수 있습니다.\n" +
         "· 📚 오답 노트를 분류·태그·일괄 작업으로 관리할 수 있습니다. 연습을 이어 하거나 어려웠던 문제만 다시 풀 수 있습니다.\n" +
         "· 🕘 키워드와 기간으로 풀이·채점 기록을 찾고 질문을 이어갑니다. 30일 이내 최근 200건을 보관합니다.\n" +
         "· 🏷 AI 제안, 병합 미리보기와 실행 취소를 지원하는 태그 정리.\n" +
         "· 📖 간격 복습, 매일 알림과 학습 통계.\n" +
-        "· 🌐 5개 화면 언어, 테마·배경화면·글자 크기 조절.\n" +
+        "· 🌐 5개 화면 언어를 지원합니다. 기본 색상과 보조 색상을 따로 설정하고 배경화면과 글자 크기를 조절할 수 있습니다.\n" +
         "· 📦 수동·매일 자동 백업과 복원, 대용량 백업 분할.\n" +
         "· 💾 입력 초안 보관, 저장 실패 재시도, 중단된 대화 복구와 삭제 실행 취소.\n" +
         "· ⬆️ 정식판과 선택적 테스트판 업데이트 확인, 업데이트 안내, 차등·백그라운드 다운로드와 설치 전 검증.\n" +

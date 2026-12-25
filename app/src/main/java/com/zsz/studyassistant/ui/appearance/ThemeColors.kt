@@ -10,6 +10,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
@@ -29,12 +30,7 @@ internal fun rememberDarkTheme(mode: String): Boolean = when (mode) {
 }
 
 /**
- * 应用主题配色预设（预设色板：一键切换主色）。
- *
- * 设计取舍：不引入 material-color-utilities（不想多一个依赖），
- * 而是为每套配色手写「主色 / 主色容器」在浅色与深色下的取值，
- * 其余次要色（secondary/tertiary/容器）由主色按比例插值推导，
- * 这样视觉上仍是统一的 Material3 观感，且新增一套配色只需加一行。
+ * 主色与副主题色共用预设，各自记住自定义色。
  */
 enum class AppThemeColor(
     val id: String,
@@ -65,38 +61,81 @@ enum class AppThemeColor(
         val DEFAULT = PURPLE
         /** 设置页色板里展示的预设（不含 CUSTOM） */
         val presets: List<AppThemeColor> get() = entries.filter { it != CUSTOM }
-        fun fromId(id: String?): AppThemeColor =
-            entries.firstOrNull { it.id == id } ?: DEFAULT
+        fun fromId(id: String?, fallback: AppThemeColor = DEFAULT): AppThemeColor =
+            entries.firstOrNull { it.id == id } ?: fallback
     }
+}
+
+data class SecondaryTheme(
+    val enabled: Boolean = true,
+    val color: AppThemeColor = AppThemeColor.GREEN,
+    val customArgb: Int = AppThemeColor.GREEN.lightPrimary.toInt()
+)
+
+internal fun AppThemeColor.swatch(customArgb: Int): Color =
+    if (this == AppThemeColor.CUSTOM) Color(customArgb).copy(alpha = 1f) else swatch
+
+/** Compare hue independently of brightness. Keep the user's choice until they tap the suggestion. */
+internal fun suggestedSecondary(primary: Color, secondary: Color): AppThemeColor? {
+    fun hue(color: Color): Double? {
+        val lab = color.convert(ColorSpaces.Oklab)
+        if (kotlin.math.hypot(lab.green, lab.blue) < .03f) return null
+        return kotlin.math.atan2(lab.blue.toDouble(), lab.green.toDouble())
+    }
+    val main = hue(primary)
+    val other = hue(secondary)
+    if (main == null) return if (other == null) AppThemeColor.GREEN else null
+    if (other != null && kotlin.math.cos(main - other) < .707) return null
+    // Prefer a hue about a third of the colour wheel away.
+    return listOf(AppThemeColor.GREEN, AppThemeColor.PURPLE, AppThemeColor.TEAL, AppThemeColor.BLUE)
+        .minBy { kotlin.math.abs(kotlin.math.cos(main - (hue(it.swatch) ?: main)) + .5) }
+}
+
+private fun AppThemeColor.accent(dark: Boolean, customArgb: Int): Color {
+    if (this != AppThemeColor.CUSTOM) return Color(if (dark) darkPrimary else lightPrimary)
+    val custom = Color(customArgb).copy(alpha = 1f)
+    return if (dark) lerp(custom, Color.White, .35f) else custom
+}
+
+private fun AppThemeColor.container(dark: Boolean, customArgb: Int): Color {
+    if (this != AppThemeColor.CUSTOM) return Color(if (dark) darkContainer else lightContainer)
+    val custom = Color(customArgb).copy(alpha = 1f)
+    return if (dark) lerp(custom, Color.Black, .55f) else lerp(custom, Color.White, .78f)
 }
 
 /**
  * 由「深色与否 + 配色预设」生成 Material3 配色方案。
- * 背景轻微随主色着色；自定义亮色也需保证按钮和文本链接的可读性。
+ * 双配色时，阅读区和工具栏保留中性明度层次，主要操作和辅助信息分别使用两种强调色。
  */
-fun appColorScheme(dark: Boolean, themeColor: AppThemeColor, customArgb: Int = 0xFF6750A4.toInt(),
-    wallpaperShade: WallpaperShade = WallpaperShade.STANDARD): ColorScheme {
+fun appColorScheme(
+    dark: Boolean,
+    themeColor: AppThemeColor,
+    customArgb: Int = 0xFF6750A4.toInt(),
+    wallpaperShade: WallpaperShade = WallpaperShade.STANDARD,
+    secondaryTheme: SecondaryTheme = SecondaryTheme()
+): ColorScheme {
     val base = if (dark) darkColorScheme() else lightColorScheme()
-    val custom = Color(customArgb).copy(alpha = 1f)
-    val rawPrimary = when {
-        themeColor != AppThemeColor.CUSTOM -> Color(if (dark) themeColor.darkPrimary else themeColor.lightPrimary)
-        // 自定义色：浅色直接用用户选的色；深色把它提亮一点，保证在深背景上够醒目
-        else -> if (dark) lerp(custom, Color.White, 0.35f) ?: custom else custom
+    fun surfaceTone(original: Color, tint: Color, amount: Float): Color {
+        if (!secondaryTheme.enabled) return lerp(original, tint, amount)
+        // Remove the default Material purple cast while keeping the elevation steps.
+        val gray = (original.red + original.green * 2 + original.blue) / 4
+        return Color(gray, gray, gray)
     }
-    val p = readableAccent(rawPrimary, base.surface, dark, wallpaperShade)
-    val pc = when {
-        themeColor != AppThemeColor.CUSTOM -> Color(if (dark) themeColor.darkContainer else themeColor.lightContainer)
-        // 容器色：浅色向白大量插值（浅底深字），深色向黑大量插值（深底浅字）
-        else -> if (dark) lerp(custom, Color.Black, 0.55f) ?: custom else lerp(custom, Color.White, 0.78f) ?: custom
-    }
-    // 次要/第三色由主色向黑或白插值推导，保持同一色系的层次
+    val rawPrimary = themeColor.accent(dark, customArgb)
+    val surface = surfaceTone(base.surface, rawPrimary, if (dark) .025f else .015f)
+    val p = readableAccent(rawPrimary, surface, dark, wallpaperShade)
+    val pc = themeColor.container(dark, customArgb)
     val toward = if (dark) Color.White else Color.Black
-    val secondary = lerp(p, toward, 0.25f)
     val tertiary = lerp(p, toward, 0.45f)
-    val surface = lerp(base.surface, p, if (dark) .025f else .015f)
-    val secondaryContainer = lerp(pc, surface, .45f)
+    // 关闭后继续从主色推导，不覆盖单独保存的副主题色。
+    val secondary = if (secondaryTheme.enabled) {
+        readableAccent(secondaryTheme.color.accent(dark, secondaryTheme.customArgb), surface, dark, wallpaperShade)
+    } else lerp(p, toward, .25f)
+    val secondaryBase = if (secondaryTheme.enabled) secondaryTheme.color.container(dark, secondaryTheme.customArgb) else pc
+    val secondaryContainer = lerp(secondaryBase, surface, .45f)
     return base.copy(
         primary = p,
+        surfaceTint = p,
         onPrimary = contrastForeground(p),
         primaryContainer = pc,
         onPrimaryContainer = contrastForeground(pc),
@@ -108,14 +147,14 @@ fun appColorScheme(dark: Boolean, themeColor: AppThemeColor, customArgb: Int = 0
         onTertiary = contrastForeground(tertiary),
         surface = surface,
         background = surface,
-        onSurfaceVariant = readableAccent(base.onSurfaceVariant, base.surface, dark, wallpaperShade),
-        outline = readableAccent(base.outline, base.surface, dark, wallpaperShade),
-        surfaceVariant = lerp(base.surfaceVariant, pc, .12f),
-        surfaceContainerLowest = lerp(base.surfaceContainerLowest, p, .012f),
-        surfaceContainerLow = lerp(base.surfaceContainerLow, pc, .08f),
-        surfaceContainer = lerp(base.surfaceContainer, pc, .10f),
-        surfaceContainerHigh = lerp(base.surfaceContainerHigh, pc, .12f),
-        surfaceContainerHighest = lerp(base.surfaceContainerHighest, pc, .14f)
+        onSurfaceVariant = readableAccent(base.onSurfaceVariant, surface, dark, wallpaperShade),
+        outline = readableAccent(base.outline, surface, dark, wallpaperShade),
+        surfaceVariant = surfaceTone(base.surfaceVariant, pc, .12f),
+        surfaceContainerLowest = surfaceTone(base.surfaceContainerLowest, p, .012f),
+        surfaceContainerLow = surfaceTone(base.surfaceContainerLow, pc, .08f),
+        surfaceContainer = surfaceTone(base.surfaceContainer, pc, .10f),
+        surfaceContainerHigh = surfaceTone(base.surfaceContainerHigh, pc, .12f),
+        surfaceContainerHighest = surfaceTone(base.surfaceContainerHighest, pc, .14f)
     )
 }
 

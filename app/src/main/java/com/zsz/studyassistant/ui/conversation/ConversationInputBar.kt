@@ -244,7 +244,7 @@ private fun QuotedTextPreview(text: String, onRemove: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.width(3.dp).height(22.dp).background(colors.action, RoundedCornerShape(2.dp)))
+            Box(Modifier.width(3.dp).height(22.dp).background(colors.quoteAccent, RoundedCornerShape(2.dp)))
             Text(preview, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).clickable { expanded = true }.padding(vertical = 12.dp))
             IconButton(onClick = onRemove, modifier = Modifier.semantics { contentDescription = s["solve.quoteRemove"] }) {

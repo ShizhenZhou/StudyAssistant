@@ -13,6 +13,7 @@ internal data class ConversationColors(
     val assistant: Color,
     val user: Color,
     val quote: Color,
+    val quoteAccent: Color,
     val text: Color,
     val secondaryText: Color,
     val action: Color,
@@ -25,6 +26,7 @@ internal data class ConversationColors(
         putColor("assistant", assistant)
         putColor("user", user)
         putColor("quote", quote)
+        putColor("quoteAccent", quoteAccent)
         putColor("text", text)
         putColor("secondaryText", secondaryText)
         putColor("action", action)
@@ -36,9 +38,10 @@ internal data class ConversationColors(
 
 internal fun conversationColors(scheme: ColorScheme, dark: Boolean): ConversationColors {
     val assistant = scheme.surfaceContainerHigh
-    val user = lerp(scheme.surface, scheme.primaryContainer, if (dark) .48f else .68f)
-    val quote = lerp(user, if (dark) scheme.surfaceContainerHighest else scheme.surface, .72f)
+    val user = scheme.secondaryContainer
     val menu = scheme.surfaceContainerHighest
+    // Give quotes their own tone even when the selected accent is close to gray.
+    val quote = if (dark) lerp(menu, scheme.secondary, .10f) else lerp(Color.White, user, .30f)
     val backgrounds = listOf(assistant, user, quote, menu).map { it.luminance() }
     val readableEnd = if (dark) Color.White else Color.Black
     fun readable(color: Color): Color {
@@ -57,6 +60,9 @@ internal fun conversationColors(scheme: ColorScheme, dark: Boolean): Conversatio
         return lerp(color, readableEnd, high)
     }
     val action = readable(scheme.primary)
-    return ConversationColors(assistant, user, quote, readable(scheme.onSurface), readable(scheme.onSurfaceVariant),
-        action, menu, scheme.outlineVariant, contrastForeground(action))
+    return ConversationColors(
+        assistant = assistant, user = user, quote = quote, quoteAccent = readable(scheme.secondary),
+        text = readable(scheme.onSurface), secondaryText = readable(scheme.onSurfaceVariant),
+        action = action, menu = menu, border = scheme.outlineVariant, selectedText = contrastForeground(action)
+    )
 }

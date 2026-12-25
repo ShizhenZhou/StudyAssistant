@@ -63,6 +63,13 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 ## Version history
 
 
+### v0.7.9_beta2
+
+- 🎨 Added a separate secondary colour, enabled by default in green, with presets, a custom picker and a live preview.
+- 💬 Quotes are easier to distinguish from AI reply bubbles in light and dark themes.
+- 🧠 Thinking mode is now the default. Reorganised settings, added a web search switch and clarified the options.
+- 📌 `versionCode` **165**.
+
 ### v0.7.9_beta
 
 - 🎨 Improved light and dark conversation colors, with clearer reasoning, quotes, and message actions.

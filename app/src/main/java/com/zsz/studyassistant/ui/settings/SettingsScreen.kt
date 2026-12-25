@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,10 +38,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +89,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -202,12 +205,12 @@ fun SettingsTab(vm: MainViewModel, returnToRootRequest: Int = 0, rootScroll: and
                     when (destination) {
                         AppNav.SettingsPages.AI -> SettingsSubPage(s["settings.aiManage"], { returnToParent() }) {
                             AiSolveModelSettings(vm)
-                            Spacer(Modifier.height(12.dp))
-                            LanguageChoice(vm, ai = true)
                             Spacer(Modifier.height(16.dp))
+                            LanguageChoice(vm, ai = true)
+                            Spacer(Modifier.height(4.dp))
                             SettingEntry(s["settings.customPrompt"]) { AppNav.SettingsPages.open(settingsNav, AppNav.SettingsPages.AI_PROMPT) }
-                            SettingEntry(s["settings.api"]) { AppNav.SettingsPages.open(settingsNav, AppNav.SettingsPages.AI_API) }
                             SettingEntry(s["settings.aiCropPage"]) { AppNav.SettingsPages.open(settingsNav, AppNav.SettingsPages.AI_CROP) }
+                            SettingEntry(s["settings.api"]) { AppNav.SettingsPages.open(settingsNav, AppNav.SettingsPages.AI_API) }
                         }
                         AppNav.SettingsPages.AI_API -> SettingsSubPage(s["settings.api"], { returnToParent() }) {
                             ApiSettings(vm)
@@ -215,10 +218,10 @@ fun SettingsTab(vm: MainViewModel, returnToRootRequest: Int = 0, rootScroll: and
                         AppNav.SettingsPages.AI_CROP -> SettingsSubPage(s["settings.aiCropPage"], { returnToParent() }) {
                             val ctx = LocalContext.current
                             var aiCropOn by remember { mutableStateOf(com.zsz.studyassistant.data.CapturePrefs.aiCropEnabled(ctx)) }
-                            AiCropSwitchSettings(checked = aiCropOn, onChecked = {
+                            SettingsSwitchRow(s["settings.aiCrop.enable"], s["settings.aiCrop.enable.desc"], aiCropOn) {
                                 aiCropOn = it
                                 com.zsz.studyassistant.data.CapturePrefs.setAiCropEnabled(ctx, it)
-                            })
+                            }
                             Spacer(Modifier.height(20.dp))
                             AiCropTimeoutSettings()
                         }
@@ -422,15 +425,12 @@ internal fun SettingsMain(scroll: androidx.compose.foundation.ScrollState = reme
 
         SettingGroupTitle(s["settings.group.general"])
         SettingEntry(s["settings.aiManage"]) { onOpen(AppNav.SettingsPages.AI) }
+        SettingEntry(s["settings.theme"]) { onOpen(AppNav.SettingsPages.THEME) }
         SettingEntry(s["settings.group.notifyBackground"]) { onOpen(AppNav.SettingsPages.NOTIFY) }
 
         Spacer(Modifier.height(14.dp))
-        SettingGroupTitle(s["settings.group.personalize"])
-        SettingEntry(s["settings.theme"]) { onOpen(AppNav.SettingsPages.THEME) }
-
-        Spacer(Modifier.height(26.dp))
+        SettingGroupTitle(s["settings.group.maintenance"])
         SettingEntry(s["settings.data"]) { onOpen(AppNav.SettingsPages.DATA) }
-        Spacer(Modifier.height(14.dp))
         // 有可用更新时显示红色气泡「1」（启动时静默检查写入 UpdateBadgeState）
         SettingEntry(s["settings.update"], badge = UpdateBadgeState.availableVersion != null) { onOpen(AppNav.SettingsPages.UPDATE) }
         SettingEntry(s["settings.about"]) { onOpen(AppNav.SettingsPages.ABOUT) }
@@ -470,33 +470,27 @@ private fun BackupHealthEntry(onOpen: (String) -> Unit) {
     }
 }
 
-/**
- * ✂️ **AI 切图总开关**（用户 2026-09-17 提出，2026-10-07 实现）。
- * 开：进框选页时本地算法**与 AI 视觉并行**，AI 先回来就用 AI 的框（见 `ui/capture/CropScreen.kt`）。
- * 关：**完全不跑 AI**，只用本地投影算法框选，进度快也更省额度；下面的「AI 框选时限」也随之隐藏。
- */
 @Composable
-private fun AiCropSwitchSettings(checked: Boolean, onChecked: (Boolean) -> Unit) {
-    val s = LocalStrings.current
+internal fun SettingsSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
     Row(
-        // 整行可点（点文字也能切换）——Switch 自己的命中区域只有它那一小块
-        Modifier.fillMaxWidth().clickable { onChecked(!checked) },
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+            value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            Text(s["settings.aiCrop.enable"], style = MaterialTheme.typography.titleMedium)
+            AppIconLabel(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
-            Text(
-                s["settings.aiCrop.enable.desc"],
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline
-            )
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onChecked
-        )
+        Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
 }
 
@@ -560,26 +554,29 @@ private fun AiCropTimeoutSettings() {
 @Composable
 private fun AiSolveModelSettings(vm: MainViewModel) {
     val s = LocalStrings.current
-    val ctx = LocalContext.current
-    Text(s["settings.solveModel.desc"], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-    Spacer(Modifier.height(8.dp))
-    AiWebToggle(vm, explain = true)
-    var model by remember { mutableStateOf(com.zsz.studyassistant.data.CapturePrefs.solveModel(ctx)) }
-    listOf("flash" to s["settings.solveModel.flash"], "reasoner" to s["settings.solveModel.reasoner"]).forEach { (v, label) ->
-        Row(
-            Modifier.fillMaxWidth().selectable(selected = model == v, onClick = {
-                model = v
-                com.zsz.studyassistant.data.CapturePrefs.setSolveModel(ctx, v)
-            }).padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RadioButton(selected = model == v, onClick = {
-                model = v
-                com.zsz.studyassistant.data.CapturePrefs.setSolveModel(ctx, v)
-            })
-            Text(label, Modifier.padding(start = 8.dp))
+    AppIconLabel(s["settings.solveModel"], style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.selectableGroup()) {
+        for (thinking in listOf(true, false)) {
+            val selected = vm.thinkingEnabled == thinking
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                    selected = selected, role = Role.RadioButton,
+                    onClick = { vm.updateThinkingEnabled(thinking) }
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
+                Text(s[if (thinking) "settings.solveModel.reasoner" else "settings.solveModel.flash"])
+            }
         }
     }
+    Text(s["settings.solveModel.desc"], style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(s["settings.solveModel.quality"], modifier = Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+        color = if (vm.thinkingEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+    HorizontalDivider(Modifier.padding(vertical = 16.dp))
+    AiWebToggle(vm)
 }
 
 /** 自绘的对数滑条（含刻度标注，严格对齐） */
@@ -770,7 +767,7 @@ private fun ApiSettings(vm: MainViewModel) {
         singleLine = true
     )
     Spacer(Modifier.height(6.dp))
-    Text(s["api.key.note"], style = MaterialTheme.typography.bodySmall, color = Color(0xFF4CAF50))
+    Text(s["api.key.note"], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(8.dp))
     TextButton(shape = smoothPill(), 
         onClick = {
@@ -1461,8 +1458,8 @@ private fun systemLangLabel(): String {
 @Composable
 private fun ThemeSettings(vm: MainViewModel) {
     val s = LocalStrings.current
-    var showPicker by remember { mutableStateOf(false) }   // 自定义取色盘
-    // ① 主题模式
+    LanguageChoice(vm, ai = false)
+    Spacer(Modifier.height(8.dp))
     val themes = listOf(s["theme.option.system"] to "system", s["theme.option.light"] to "light", s["theme.option.dark"] to "dark")
     var themeExpanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
@@ -1490,54 +1487,11 @@ private fun ThemeSettings(vm: MainViewModel) {
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
-    LanguageChoice(vm, ai = false)
-    // ② 主题配色（预设色板 + 自定义色，一键切换）
-    Spacer(Modifier.height(14.dp))
-    Text(s["settings.theme.color"], style = MaterialTheme.typography.titleMedium)
-    Spacer(Modifier.height(8.dp))
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 预设色板（自定义色单独用一个圆点表示，取色后它会跟着变）
-        val dots = AppThemeColor.presets + AppThemeColor.CUSTOM
-        dots.forEach { c ->
-            val selected = vm.themeColor == c
-            val face = if (c == AppThemeColor.CUSTOM) Color(vm.customColor) else c.swatch
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(face)
-                    .clickable { if (c == AppThemeColor.CUSTOM) showPicker = true else vm.updateThemeColor(c) }
-                    .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
-                contentAlignment = Alignment.Center
-            ) {
-                if (c == AppThemeColor.CUSTOM && !selected) {
-                    // 自定义色未选中时，圆点里画一支小画笔提示"可自选"
-                    Text("🎨", fontSize = 16.sp)
-                } else if (selected) {
-                    Text("✓", color = contrastForeground(face), fontSize = 20.sp)
-                }
-            }
-        }
-    }
-    Spacer(Modifier.height(12.dp))
-    // 自定义颜色按钮 → 打开取色盘
-    SettingEntry(s["settings.theme.custom"]) { showPicker = true }
-
-    Spacer(Modifier.height(18.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(s["settings.theme.wallpaper"], style = MaterialTheme.typography.titleMedium)
-            Text(s["settings.theme.wallpaperHint"], style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = vm.wallpaperBackground, onCheckedChange = vm::updateWallpaperBackground,
-            modifier = Modifier.semantics { contentDescription = s["settings.theme.wallpaper"] })
-    }
+    Spacer(Modifier.height(16.dp))
+    ThemePaletteSettings(vm)
+    HorizontalDivider(Modifier.padding(vertical = 14.dp))
+    SettingsSwitchRow(s["settings.theme.wallpaper"], s["settings.theme.wallpaperHint"],
+        vm.wallpaperBackground, onCheckedChange = vm::updateWallpaperBackground)
     if (vm.wallpaperBackground) {
         Spacer(Modifier.height(8.dp))
         Text(s["settings.theme.wallpaperShade"], style = MaterialTheme.typography.labelLarge)
@@ -1551,7 +1505,7 @@ private fun ThemeSettings(vm: MainViewModel) {
         }
     }
 
-    // ③ 字号（C14）：只缩放 App 内文字（界面 + 对话区），不动系统设置
+    // 只缩放 App 内文字（界面 + 对话区），不动系统设置
     Spacer(Modifier.height(18.dp))
     Text(s["settings.fontSize"], style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
@@ -1569,20 +1523,14 @@ private fun ThemeSettings(vm: MainViewModel) {
         }
     }
     Spacer(Modifier.height(6.dp))
-    Text(s["settings.fontSize.desc"], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-
-    if (showPicker) {
-        ThemeColorPickerDialog(
-            initial = vm.customColor,
-            onDismiss = { showPicker = false },
-            onConfirm = { argb -> vm.updateCustomColor(argb); showPicker = false }
-        )
-    }
+    Text(s["settings.fontSize.desc"], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(16.dp))
 }
 
 /** 取色盘：色相 / 饱和度 / 明度 三条渐变滑杆 + 实时预览（无需第三方库） */
 @Composable
-private fun ThemeColorPickerDialog(
+internal fun ThemeColorPickerDialog(
+    title: String,
     initial: Int,
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
@@ -1595,14 +1543,14 @@ private fun ThemeColorPickerDialog(
     }
     var hue by remember { mutableStateOf(initHsv[0]) }
     var sat by remember { mutableStateOf(initHsv[1]) }
-    var value by remember { mutableStateOf(initHsv[2].coerceAtLeast(0.35f)) }
+    var value by remember { mutableStateOf(initHsv[2]) }
     val argb = remember(hue, sat, value) { android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value)) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s["settings.theme.custom"]) },
+        title = { Text(title) },
         text = {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 // 预览
                 Box(
                     Modifier
@@ -1646,12 +1594,15 @@ private fun ChannelSlider(
     onValueChange: (Float) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Box(Modifier.weight(1f).height(8.dp).background(Brush.horizontalGradient(colors), smoothPill()))
+        }
         Slider(
             value = value,
             onValueChange = onValueChange,
             valueRange = 0f..1f,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
         )
     }
 }
