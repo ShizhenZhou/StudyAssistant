@@ -17,6 +17,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -84,9 +88,10 @@ internal fun inputVisualTransformation(format: InputFormat): VisualTransformatio
 }
 
 @Composable
-internal fun InputFormatControls(draft: SolveInputDraft, enabled: Boolean) {
+internal fun InputFormatControls(draft: SolveInputDraft, enabled: Boolean, onInsert: (String) -> Unit) {
     val s = LocalStrings.current
     val palette = MaterialTheme.colorScheme
+    var formulaOpen by remember { mutableStateOf(false) }
     val toggleColors = IconButtonDefaults.iconToggleButtonColors(
         contentColor = palette.onSurfaceVariant,
         checkedContainerColor = palette.secondaryContainer,
@@ -144,7 +149,14 @@ internal fun InputFormatControls(draft: SolveInputDraft, enabled: Boolean) {
                 modifier = Modifier.semantics { contentDescription = clearDescription }) {
                 ClearInputFormatIcon()
             }
+            val formulaDescription = s["tools.formula"]
+            IconToggleButton(checked = formulaOpen, onCheckedChange = { formulaOpen = it },
+                enabled = enabled, colors = toggleColors,
+                modifier = Modifier.semantics { contentDescription = formulaDescription }) {
+                Text("∑", modifier = Modifier.clearAndSetSemantics {}, fontSize = 20.sp)
+            }
         }
+        if (formulaOpen) FormulaKeyboard(onInsert, enabled = enabled)
     }
 }
 

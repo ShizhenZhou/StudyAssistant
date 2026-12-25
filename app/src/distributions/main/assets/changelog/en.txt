@@ -1,3 +1,8 @@
+v0.7.9.1
+· ⌨️ Moved the formula keyboard to Input format. It keeps the math symbols and LaTeX templates and adds all 24 Greek letters in uppercase and lowercase, in alphabetical order.
+· 💬 Made the chat composer toolbars more compact and dimmed the gallery button while AI is thinking or generating a response.
+· 🛠️ Clarified the data maintenance instructions. Data that has already been upgraded is skipped automatically.
+
 v0.7.9
 · 🎨 Pick a secondary colour for question bubbles and quotes within bubbles. It starts enabled in green and supports custom colours and live previews.
 · 💬 Improved readability in light and dark themes, with distinct quotes and refinements to reasoning, status messages, selection and review controls.

@@ -25,12 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 可插入的符号（点一下追加到输入框末尾） */
+private const val GREEK_UPPERCASE = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ"
+private const val GREEK_LOWERCASE = "αβγδεζηθικλμνξοπρστυφχψω"
+
+/** 常用符号后按希腊字母表顺序排列大小写。 */
 private val FORMULA_SYMBOLS = listOf(
-    "∫", "∑", "√", "π", "θ", "α", "β", "μ", "Ω", "±",
-    "×", "÷", "≤", "≥", "≠", "≈", "∞", "∂", "Δ", "∇",
+    "∫", "∑", "√", "±", "×", "÷", "≤", "≥", "≠", "≈", "∞", "∂", "∇",
     "²", "³", "⁻¹", "₁", "₂", "→"
-)
+) + GREEK_UPPERCASE.zip(GREEK_LOWERCASE).flatMap { (upper, lower) ->
+    listOf(upper.toString(), lower.toString())
+}
 
 /** LaTeX 模板：显示名 → 插入内容（理工科输入几乎离不开这几个） */
 private val FORMULA_TEMPLATES = listOf(
@@ -85,16 +89,16 @@ fun FormulaBar(onInsert: (String) -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Symbol rows shared by the compact formula bar and the solve tools. */
+/** Symbol rows shared by the compact formula bar and the solve input formatting controls. */
 @Composable
-internal fun FormulaKeyboard(onInsert: (String) -> Unit) {
+internal fun FormulaKeyboard(onInsert: (String) -> Unit, enabled: Boolean = true) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
         LazyRow(
             Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(FORMULA_SYMBOLS) { sym ->
-                FormulaChip(label = sym) { onInsert(sym) }
+                FormulaChip(label = sym, enabled = enabled) { onInsert(sym) }
             }
         }
         LazyRow(
@@ -102,24 +106,26 @@ internal fun FormulaKeyboard(onInsert: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(FORMULA_TEMPLATES) { (label, latex) ->
-                FormulaChip(label = label) { onInsert(latex) }
+                FormulaChip(label = label, enabled = enabled) { onInsert(latex) }
             }
         }
     }
 }
 
 @Composable
-private fun FormulaChip(label: String, onClick: () -> Unit) {
+private fun FormulaChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer
+        color = if (enabled) scheme.secondaryContainer else scheme.onSurface.copy(alpha = 0.12f),
+        contentColor = if (enabled) scheme.onSecondaryContainer else scheme.onSurface.copy(alpha = 0.38f)
     ) {
         Text(
             label,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
+            fontSize = 14.sp
         )
     }
 }

@@ -27,14 +27,21 @@ internal enum class AppIcon {
 @Composable
 internal fun AppSymbol(icon: AppIcon, modifier: Modifier = Modifier, size: Dp = 24.dp,
                        onPrimary: Boolean = false, backgroundColor: Color? = null,
-                       contentDescription: String? = null) {
+                       contentDescription: String? = null, monochrome: Boolean = false) {
     // Follow the app theme, including a manually selected theme that differs from the device.
     val colors = MaterialTheme.colorScheme
     // A dark app theme can have light filled buttons (and custom colors can do the reverse).
     val background = backgroundColor ?: if (onPrimary) colors.primary else colors.surface
     val darkBackdrop = background.luminance() < 0.179f
-    val vector = remember(icon, darkBackdrop) {
+    val vector = remember(icon, darkBackdrop, monochrome) {
         val palette = iconPalette(icon, darkBackdrop)
+        if (monochrome) {
+            for (index in palette.indices) {
+                val color = palette[index]
+                val gray = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+                palette[index] = Color(gray, gray, gray, color.alpha)
+            }
+        }
         ImageVector.Builder(name = icon.name, defaultWidth = 24.dp, defaultHeight = 24.dp,
             viewportWidth = 24f, viewportHeight = 24f).apply {
             iconPaths.getValue(icon).forEach { shape ->

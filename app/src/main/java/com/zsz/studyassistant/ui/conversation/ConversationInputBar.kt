@@ -160,15 +160,18 @@ internal fun ConversationInputBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 图库选图（最多 3 张，附在消息里）
+            val galleryEnabled = !busy && canChangeImages && images.size < 3
             Surface(
                 onClick = onPickImages,
-                enabled = !busy && canChangeImages && images.size < 3,
+                enabled = galleryEnabled,
                 shape = CircleShape,
-                color = scheme.secondaryContainer,
-                contentColor = scheme.onSecondaryContainer,
+                color = if (galleryEnabled) scheme.secondaryContainer else scheme.onSurface.copy(alpha = 0.12f),
+                contentColor = if (galleryEnabled) scheme.onSecondaryContainer else scheme.onSurface.copy(alpha = 0.38f),
                 modifier = Modifier.size(44.dp).semantics { contentDescription = addImageLabel }
             ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSymbol(AppIcon.Gallery, size = 23.dp) }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    AppSymbol(AppIcon.Gallery, size = 23.dp, monochrome = !galleryEnabled)
+                }
             }
             Spacer(Modifier.width(8.dp))
             val shape = RoundedCornerShape(22.dp)

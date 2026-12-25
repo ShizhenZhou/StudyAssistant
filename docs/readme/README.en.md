@@ -64,6 +64,13 @@ AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSd
 ## Version history
 
 
+### v0.7.9.1
+
+- ⌨️ Moved the formula keyboard to Input format. It keeps the math symbols and LaTeX templates and adds all 24 Greek letters in uppercase and lowercase, in alphabetical order.
+- 💬 Made the chat composer toolbars more compact and dimmed the gallery button while AI is thinking or generating a response.
+- 🛠️ Clarified the data maintenance instructions. Data that has already been upgraded is skipped automatically.
+- 📌 `versionCode` **167**.
+
 ### v0.7.9
 
 - 🎨 Pick a secondary colour for question bubbles and quotes within bubbles. It starts enabled in green and supports custom colours and live previews.
