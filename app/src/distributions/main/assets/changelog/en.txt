@@ -1,3 +1,7 @@
+v0.7.9_beta
+· 🎨 Improved light and dark conversation colors, with clearer reasoning, quotes, and message actions.
+· 💬 Grouped the status line and input tools on one surface, let status messages wrap, and refined selection, floating, and review controls.
+
 v0.7.8.3
 · 💬 New questions, follow-ups and edited messages scroll to the bottom after sending. Selection actions stay with the selected message.
 · 📎 Attachments and local text are checked before remote uploads. The status bar distinguishes preparation, parsing and waiting for a response.

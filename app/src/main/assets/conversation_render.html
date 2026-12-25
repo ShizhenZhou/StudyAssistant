@@ -8,34 +8,25 @@
 <script src="svg_diagrams.js"></script>
 <script defer src="media_viewer.js"></script>
 <style>
-  /* ── 主题变量：浅色为默认，body.dark 覆盖（深色主题由原生侧注入，见 renderMessages 的 dark 参数） ──
-     此前颜色全是写死的浅色 → 深色主题下气泡仍是浅灰、思考块灰字在深底上对比度极低（用户反馈） */
+  /* Fallbacks for the first paint. Compose applies the active palette without rebuilding bubbles. */
   :root{
     /* 界面字号档位（C14）：1 = 标准；原生侧随「设置 → 应用主题 → 字号」注入 */
     --k:1;
-    --fg:#111;
-    --bubble-ai:#E9E9E9;  --bubble-ai-border:#ddd;
-    --bubble-user:#D8F2D8; --bubble-user-border:#bfe6bf;
-    --quote-bg:#E4E5E7; --quote-fg:#30343A; --quote-mark:#7D858C;
-    --msg-border:#ddd;
-    --think-fg:#8f8f8f; --think-body-fg:#9a9a9a; --think-body-border:#cfcfcf;
-    --pick-border:#9E9E9E;
+    --fg:#211F26; --secondary-fg:#49454F; --action:#61499A; --on-action:#fff;
+    --bubble-ai:#F3EFF5; --bubble-user:#EDE3FC; --quote-bg:#F9F5FE;
+    --menu-bg:#ECE6F0; --msg-border:#CCC5D1;
   }
   body.dark{
-    --fg:#E6E6E6;
-    --bubble-ai:#2B2B30;  --bubble-ai-border:#3C3C43;
-    --bubble-user:#1E3A24; --bubble-user-border:#2F5A38;
-    --quote-bg:#2B3C4A; --quote-fg:#E0E8EF; --quote-mark:#9EAFBE;
-    --msg-border:#3C3C43;
-    --think-fg:#A6A6A6; --think-body-fg:#B6B6B6; --think-body-border:#4A4A52;
-    --pick-border:#8A8A8A;
+    --fg:#E7E0EA; --secondary-fg:#CAC4D0; --action:#D0BCFF; --on-action:#20133D;
+    --bubble-ai:#2A2730; --bubble-user:#312347; --quote-bg:#343039;
+    --menu-bg:#38333E; --msg-border:#514A58;
   }
   html,body{margin:0;padding:0;background:transparent;color:var(--fg);}
   /* --k = 界面字号档位（C14）：原生侧按"设置 → 应用主题 → 字号"注入，1 = 标准；只缩放文字，不缩放图片 */
   body{padding:10px 8px;font-size:calc(16px * var(--k));line-height:1.6;font-family:-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;overflow-x:hidden;}
   .bubble{max-width:92%;padding:10px 12px;border-radius:14px;margin:8px 0;font-size:calc(15px * var(--k));line-height:1.6;}
-  .bubble.assistant{background:var(--bubble-ai);color:var(--fg);align-self:flex-start;border:1px solid var(--bubble-ai-border);}
-  .bubble.user{background:var(--bubble-user);color:var(--fg);align-self:flex-end;border:1px solid var(--bubble-user-border);}
+  .bubble.assistant{background:var(--bubble-ai);align-self:flex-start;border:1px solid var(--msg-border);border-bottom-left-radius:6px;}
+  .bubble.user{background:var(--bubble-user);align-self:flex-end;border:1px solid var(--msg-border);border-bottom-right-radius:6px;}
   .bubble.user.input-aligned{width:92%;max-width:32rem;box-sizing:border-box;}
   .literal-input{white-space:pre-wrap;}
   .literal-input.align-center{text-align:center;}
@@ -43,22 +34,19 @@
   .literal-input.align-justify{text-align:justify;}
   .answer-actions{display:flex;justify-content:flex-end;margin:-6px -6px 2px 0;}
   .regenerate-answer{min-width:0;min-height:44px;padding:4px 8px;border:0;border-radius:8px;background:transparent;
-    color:var(--answer-accent,var(--fg));font:inherit;font-size:calc(13px * var(--k));overflow-wrap:anywhere;cursor:pointer;}
-  .regenerate-answer:active{background:var(--bubble-ai-border);}
+    color:var(--action);font:inherit;font-size:calc(13px * var(--k));overflow-wrap:anywhere;cursor:pointer;}
+  .regenerate-answer:active{background:var(--menu-bg);}
   .answer-actions:empty,body.selmode .answer-actions{display:none;}
   .message-actions-menu{position:fixed;z-index:5;display:flex;padding:2px 4px;max-width:calc(100vw - 16px);
-    border-radius:999px;background:#fff;color:var(--fg);border:1px solid var(--msg-border);
+    border-radius:999px;background:var(--menu-bg);color:var(--fg);border:1px solid var(--msg-border);
     box-shadow:0 3px 12px #0003;user-select:none;}
-  body.dark .message-actions-menu{background:#35353c;}
   .message-actions-menu button{min-height:44px;min-width:0;padding:4px 14px;border:0;border-radius:999px;
     background:transparent;color:inherit;font:inherit;font-size:calc(14px * var(--k));}
-  .message-actions-menu button:active{background:var(--bubble-ai-border);}
-  .quoted-text{position:relative;background:var(--quote-bg);color:var(--quote-fg);
-    border-radius:8px;padding:24px 20px 22px;margin:2px 0 10px;overflow-wrap:anywhere;}
-  .quoted-text::before,.quoted-text::after{position:absolute;color:var(--quote-mark);
-    font-family:Georgia,serif;font-size:36px;line-height:1;pointer-events:none;user-select:none;}
-  .quoted-text::before{content:"\201C";left:6px;top:2px;}
-  .quoted-text::after{content:"\201D";right:6px;bottom:-6px;}
+  .message-actions-menu button:active{background:var(--bubble-ai);}
+  .quoted-text{position:relative;background:var(--quote-bg);color:var(--secondary-fg);
+    border-inline-start:3px solid var(--action);border-radius:6px;padding:8px 10px;margin:2px 0 8px;overflow-wrap:anywhere;}
+  .quoted-text > :first-child{margin-top:0;}
+  .quoted-text > :last-child{margin-bottom:0;}
   .quote-jump-highlight{position:absolute;pointer-events:none;user-select:none;background:rgba(255,183,55,.34);border-radius:4px;z-index:2;}
   .notebook-search-field{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;}
   body.dark .quote-jump-highlight{background:rgba(255,177,48,.32);}
@@ -70,12 +58,12 @@
   .bubble pre{max-width:100%;overflow-x:auto;white-space:pre;overflow-wrap:normal;}
   .table-scroll{max-width:100%;overflow-x:auto;margin:10px 0;padding:2px 0;}
   .table-scroll table{border-collapse:collapse;width:100%;font-size:inherit;line-height:1.5;}
-  .table-scroll th,.table-scroll td{border:1px solid var(--pick-border);padding:7px 10px;min-width:5em;vertical-align:top;overflow-wrap:break-word;}
+  .table-scroll th,.table-scroll td{border:1px solid var(--msg-border);padding:7px 10px;min-width:5em;vertical-align:top;overflow-wrap:break-word;}
   .table-scroll th{background:var(--quote-bg);font-weight:600;}
-  .ai-diagram{margin:10px 0;max-width:100%;padding:8px;background:#fff;border:1px solid var(--pick-border);border-radius:8px;color:#222;}
+  .ai-diagram{margin:10px 0;max-width:100%;padding:8px;background:#fff;border:1px solid var(--msg-border);border-radius:8px;color:#222;}
   .ai-diagram img{display:block;width:100%;height:auto;max-height:640px;object-fit:contain;}
   .ai-diagram figcaption{text-align:center;font-size:.85em;margin-top:6px;}
-  .bubble hr{border:0;border-top:1px solid var(--pick-border);margin:16px 0;}
+  .bubble hr{border:0;border-top:1px solid var(--msg-border);margin:16px 0;}
   .msgimg{display:block;max-width:100%;max-height:180px;border-radius:8px;margin-top:6px;border:1px solid var(--msg-border);}
   .katex{font-size:1.1em;}
   /* 宽公式：容器内横向滚动。
@@ -84,21 +72,22 @@
         没有 padding 就等于贴着字形裁，顶端那一点被直接切掉。padding = 给溢出的墨迹留的"救命空间"。 */
   .katex-display{max-width:100%;overflow-x:auto;overflow-y:hidden;margin:4px 0;padding:.5em 0;}
   /* 生成中断后的蓝色「继续生成」一行 */
-  .continue{color:#2196F3;font-weight:600;padding:8px 2px 2px 2px;cursor:pointer;}
-  /* ── 多选：气泡右上角选择圆圈 + 选中绿框（用 inset 阴影避免边框改变布局） ── */
+  .continue,.bubble a{color:var(--action);}
+  .continue{font-weight:600;padding:8px 2px 2px;cursor:pointer;}
+  /* Use an inset outline in selection mode so the message does not reflow. */
   .bubble{position:relative;}
   /* 选择圈覆盖内容，不为多选额外留白，避免正文和公式重新换行。 */
   .pick{display:none;position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;
-        z-index:3;box-sizing:border-box;border:2px solid var(--pick-border);color:#fff;font-size:13px;line-height:18px;
-        text-align:center;background:transparent;}
+        z-index:3;box-sizing:border-box;border:2px solid var(--secondary-fg);font-size:13px;line-height:18px;
+        text-align:center;background:var(--menu-bg);}
   .bubble.selmode .pick{display:block;}
-  .bubble.selected .pick{background:#4CAF50;border-color:#4CAF50;}
+  .bubble.selected .pick{background:var(--action);border-color:var(--action);color:var(--on-action);}
   .bubble{transition:box-shadow 140ms ease;}
   .pick{transition:background-color 140ms ease,border-color 140ms ease;}
   @media(prefers-reduced-motion:reduce){.bubble,.pick{transition:none;}}
-  .bubble.selected{border-color:#4CAF50;box-shadow:inset 0 0 0 2px #4CAF50;}
+  .bubble.selected{border-color:var(--action);box-shadow:inset 0 0 0 2px var(--action);}
   /* 受保护的消息（题干 / AI 首条回复）：圆圈灰掉、不可点 */
-  .bubble.selmode.locked .pick{border-color:#6E6E6E;opacity:.45;background:transparent;border-style:dashed;}
+  .bubble.selmode.locked .pick{border-color:var(--secondary-fg);opacity:.65;border-style:dashed;}
   .bubble.selmode.locked{cursor:not-allowed;}
   /* 多选态下禁止 WebView 自带的长按选文字（蓝色高亮 + 复制菜单），避免与选择圈抢事件 */
   body.selmode, body.selmode *{
@@ -115,11 +104,10 @@
   .think-header{display:flex;align-items:center;}
   .think-header .thinkhead{flex:1;min-width:0;}
   .think-header .answer-actions{min-width:0;max-width:48%;margin:0 -6px 0 8px;}
-  .thinkhead{cursor:pointer;font-size:calc(12px * var(--k));color:var(--think-fg);opacity:.9;padding:3px 0;
+  .thinkhead{display:flex;align-items:center;min-height:44px;cursor:pointer;font-size:calc(13px * var(--k));color:var(--secondary-fg);
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-  .thinkbody{font-size:calc(12px * var(--k));line-height:1.5;color:var(--think-body-fg);white-space:pre-wrap;border-left:2px solid var(--think-body-border);padding:4px 0 4px 8px;margin-top:4px}
-  /* 思考块底端的蓝色「折叠思考区」：思考很长时不必再滚回顶部去收起（蓝色与「继续生成」一致） */
-  .thinkfold{color:#2196F3;font-size:calc(12px * var(--k));font-weight:600;padding:6px 0 2px 8px;cursor:pointer;
+  .thinkbody{font-size:calc(13px * var(--k));line-height:1.55;color:var(--secondary-fg);white-space:pre-wrap;border-inline-start:2px solid var(--msg-border);padding:4px 0 4px 10px;margin-bottom:4px;}
+  .thinkfold{color:var(--action);font-size:calc(13px * var(--k));font-weight:600;padding:8px 0 6px 10px;cursor:pointer;
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 </style>
 </head>
@@ -1029,19 +1017,30 @@ document.addEventListener('click', function(e){
 // dark（可选）：是否深色主题，由原生注入 → 给 body 加 .dark，CSS 变量随之切换（见文件顶部变量表）
 // scale（可选）：界面字号档位（C14），1 = 标准；只缩放文字
 // thinkPref（可选）：思考区展开/折叠的**全局记忆** —— 'open' / 'closed' / 'auto'（原生存在 SharedPreferences 里）
-function patchMessages(prefix, tail, sel, labels, dark, scale, thinkPref, accent){
+function patchMessages(prefix, tail, sel, labels, dark, scale, thinkPref, colors){
   // Native owns the full list. It sends the unchanged prefix length plus replacement tail.
   renderedKeys = renderedKeys.slice(0, prefix);
-  renderMessages(messageSources.slice(0, prefix).concat(tail), sel, labels, dark, scale, thinkPref, accent);
+  renderMessages(messageSources.slice(0, prefix).concat(tail), sel, labels, dark, scale, thinkPref, colors);
 }
-function renderMessages(arr, sel, labels, dark, scale, thinkPref, accent){
+var conversationColorProperties = {assistant:'--bubble-ai',user:'--bubble-user',quote:'--quote-bg',
+  text:'--fg',secondaryText:'--secondary-fg',action:'--action',menu:'--menu-bg',border:'--msg-border',selectedText:'--on-action'};
+var appliedConversationColors = '';
+function applyConversationColors(colors){
+  var key = JSON.stringify(colors || {});
+  if(key === appliedConversationColors) return;
+  appliedConversationColors = key;
+  Object.keys(conversationColorProperties).forEach(function(name){
+    var value = colors && colors[name], property = conversationColorProperties[name];
+    if(typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) document.body.style.setProperty(property,value);
+    else document.body.style.removeProperty(property);
+  });
+}
+function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors){
   hideMessageActions();
   var previousSources = messageSources;
   messageSources = arr;
   if(dark !== undefined) document.body.classList.toggle('dark', !!dark);
-  if(typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent)){
-    document.documentElement.style.setProperty('--answer-accent', accent);
-  }
+  applyConversationColors(colors);
   if(scale !== undefined && scale !== null) document.documentElement.style.setProperty('--k', String(scale));
   // 全局展开/折叠偏好变化 → 清掉增量渲染缓存，强制整段按新状态重建（否则已渲染的气泡不会变）
   var tp = (thinkPref === 'open' || thinkPref === 'closed') ? thinkPref : 'auto';

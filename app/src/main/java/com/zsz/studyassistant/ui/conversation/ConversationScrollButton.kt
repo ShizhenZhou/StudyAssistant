@@ -1,5 +1,9 @@
 package com.zsz.studyassistant.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -9,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +39,10 @@ internal fun ConversationScrollButton(atTop: Boolean, onTop: () -> Unit, onBotto
     val bottom by rememberUpdatedState(onBottom)
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     var armed by remember { mutableStateOf(false) }
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .92f),
+    val interactions = remember { MutableInteractionSource() }
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = CircleShape, color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
         shadowElevation = 3.dp, modifier = Modifier.size(44.dp).semantics {
             role = Role.Button
             contentDescription = s[if (atTop || armed) "solve.jumpBottom" else "solve.jumpTop"]
@@ -48,6 +56,9 @@ internal fun ConversationScrollButton(atTop: Boolean, onTop: () -> Unit, onBotto
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
+                    val press = PressInteraction.Press(down.position)
+                    interactions.tryEmit(press)
+                    var released = false
                     var cancelled = false
                     armed = false
                     val timer = if (!atTop) launch {
@@ -69,16 +80,22 @@ internal fun ConversationScrollButton(atTop: Boolean, onTop: () -> Unit, onBotto
                             }
                             change.consume()
                             if (!change.pressed) {
+                                released = true
                                 if (atTop || armed) bottom() else top()
                                 break
                             }
                         }
-                    } finally { cancelled = true; timer?.cancel(); armed = false }
+                    } finally {
+                        interactions.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                        cancelled = true
+                        timer?.cancel()
+                        armed = false
+                    }
                 }
             }
         }) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (atTop || armed) "↓" else "↑", fontSize = 19.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        Box(Modifier.fillMaxSize().indication(interactions, ripple()), contentAlignment = Alignment.Center) {
+            Text(if (atTop || armed) "↓" else "↑", fontSize = 19.sp)
         }
     }
 }

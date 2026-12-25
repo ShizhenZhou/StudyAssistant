@@ -27,7 +27,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.zsz.studyassistant.data.InputFormat
 
@@ -129,8 +128,8 @@ fun ConversationWebView(
     // 深色与否同样必须取「最新值」：onPageFinished 是在 factory 里注册的回调，
     // 只会捕获首次组合时的那份 dark（与上面回调闭包是同一类坑）。
     val currentDark by rememberUpdatedState(dark)
-    val primary = MaterialTheme.colorScheme.primary.toArgb()
-    val currentAccent by rememberUpdatedState(remember(primary) { "#%06x".format(primary and 0xffffff) })
+    val scheme = MaterialTheme.colorScheme
+    val currentColors by rememberUpdatedState(remember(scheme, dark) { conversationColors(scheme, dark).webOptions() })
     val currentScale by rememberUpdatedState(fontScale)
     val currentThinkPref by rememberUpdatedState(thinkPref)
     val currentOnThinkToggled by rememberUpdatedState(onThinkToggled)
@@ -495,7 +494,7 @@ fun ConversationWebView(
                             loaded = true
                             payload.reset()
                             payload.javascript(currentMessages, selectionJson(), thinkLabelsJson(),
-                                currentDark, currentScale, currentThinkPref, currentAccent)?.let { view?.evaluateJavascript(it, null) }
+                                currentDark, currentScale, currentThinkPref, currentColors)?.let { view?.evaluateJavascript(it, null) }
                         }
                     }
                     loadUrl(CONVERSATION_ASSET_URL)
@@ -515,7 +514,7 @@ fun ConversationWebView(
                 v.findPdfLabel = s["pdfSource.find"]
                 if (loaded) {
                     payload.javascript(currentMessages, selectionJson(), thinkLabelsJson(),
-                        currentDark, currentScale, currentThinkPref, currentAccent)?.let { v.evaluateJavascript(it, null) }
+                        currentDark, currentScale, currentThinkPref, currentColors)?.let { v.evaluateJavascript(it, null) }
                 }
                 }
             },
@@ -575,11 +574,10 @@ internal class ConversationPayload(private val images: ConversationImageStore? =
     private var revision = 0L
     fun reset() { previous = emptyList(); options = null; images?.clear() }
     fun javascript(messages: List<ChatMsg>, selection: String, labels: String,
-                   dark: Boolean, scale: Float, thinkPref: String, accent: String? = null): String? {
+                   dark: Boolean, scale: Float, thinkPref: String, colors: String): String? {
         var prefix = 0
         while (prefix < previous.size && prefix < messages.size && previous[prefix] == messages[prefix]) prefix++
-        val args = "$selection, $labels, $dark, $scale, ${JSONObject.quote(thinkPref)}" +
-            (accent?.let { ", ${JSONObject.quote(it)}" } ?: "")
+        val args = "$selection, $labels, $dark, $scale, ${JSONObject.quote(thinkPref)}, $colors"
         if (prefix == previous.size && prefix == messages.size && options == args) return null
         val changed = (images?.messages(messages) ?: messages).drop(prefix)
         val tail = buildMessagesJson(changed, List(changed.size) { (++revision).toString() })

@@ -63,6 +63,12 @@ AGP **9.5.2**, Gradle wrapper **9.9.2**, JDK **25** · KSP **2.3.14**; compileSd
 ## Version history
 
 
+### v0.7.9_beta
+
+- 🎨 Improved light and dark conversation colors, with clearer reasoning, quotes, and message actions.
+- 💬 Grouped the status line and input tools on one surface, let status messages wrap, and refined selection, floating, and review controls.
+- 📌 `versionCode` **164**.
+
 ### v0.7.8.3
 
 - 💬 New questions, follow-ups and edited messages scroll to the bottom after sending. Selection actions stay with the selected message.

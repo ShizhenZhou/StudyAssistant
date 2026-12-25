@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +49,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
@@ -80,13 +83,19 @@ internal fun ConversationInputBar(
     canChangeImages: Boolean = true,
     hasDocuments: Boolean = false,
     attachments: @Composable () -> Unit = {},
-    tools: (@Composable () -> Unit)? = null
+    tools: (@Composable () -> Unit)? = null,
+    generationStatus: String? = null,
+    header: @Composable () -> Unit = {}
 ) {
     var previewGallery by remember { mutableStateOf<ImageGallery?>(null) }
     previewGallery?.let { ImageGalleryDialog(it) { previewGallery = null } }
     LaunchedEffect(images) { previewGallery = null }
     val addImageLabel = appLabelIcon(LocalStrings.current["ask.addImage"]).second
-    Column(modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().background(scheme.surfaceContainerLow)) {
+        HorizontalDivider(color = scheme.outlineVariant)
+        generationStatus?.let { ConversationGenerationStatus(it) }
+        header()
         quotedText?.let { quote ->
             QuotedTextPreview(quote, onRemoveQuote)
             val strings = LocalStrings.current
@@ -153,9 +162,10 @@ internal fun ConversationInputBar(
             // 图库选图（最多 3 张，附在消息里）
             Surface(
                 onClick = onPickImages,
-                    enabled = !busy && canChangeImages && images.size < 3,
+                enabled = !busy && canChangeImages && images.size < 3,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = scheme.secondaryContainer,
+                contentColor = scheme.onSecondaryContainer,
                 modifier = Modifier.size(44.dp).semantics { contentDescription = addImageLabel }
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSymbol(AppIcon.Gallery, size = 23.dp) }
@@ -188,6 +198,17 @@ internal fun ConversationInputBar(
 }
 
 @Composable
+internal fun ConversationGenerationStatus(text: String) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(6.dp).background(scheme.primary, CircleShape))
+        Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 internal fun editorFocus(draft: SolveInputDraft?, quoteSignal: Int = 0): Modifier {
     val requester = remember(draft) { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -210,26 +231,24 @@ internal fun editorFocus(draft: SolveInputDraft?, quoteSignal: Int = 0): Modifie
 @Composable
 private fun QuotedTextPreview(text: String, onRemove: () -> Unit) {
     val s = LocalStrings.current
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val foreground = if (dark) Color(0xFFBDBDBD) else Color(0xFF757575)
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    val colors = remember(scheme, dark) { conversationColors(scheme, dark) }
     val preview = remember(text) { text.replace(Regex("\\s+"), " ").trim() }
     var expanded by remember(text) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         shape = RoundedCornerShape(8.dp),
-        color = if (dark) Color(0xFF244158) else Color(0xFFCFE2F2)
+        color = colors.quote,
+        contentColor = colors.secondaryText
     ) {
-        Box {
-            // Large grey opening quote at the top-left; the text starts close beside it.
-            Text("“", color = foreground, fontSize = 40.sp, lineHeight = 40.sp,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(start = 31.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(preview, color = foreground, fontSize = 13.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).clickable { expanded = true }.padding(vertical = 12.dp))
-                IconButton(onClick = onRemove, modifier = Modifier.semantics { contentDescription = s["solve.quoteRemove"] }) {
-                    Text("×", color = foreground, fontSize = 22.sp)
-                }
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.width(3.dp).height(22.dp).background(colors.action, RoundedCornerShape(2.dp)))
+            Text(preview, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).clickable { expanded = true }.padding(vertical = 12.dp))
+            IconButton(onClick = onRemove, modifier = Modifier.semantics { contentDescription = s["solve.quoteRemove"] }) {
+                Text("×", color = colors.action, fontSize = 22.sp)
             }
         }
     }

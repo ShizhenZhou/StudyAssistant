@@ -12,8 +12,6 @@ import androidx.compose.ui.layout.positionInRoot
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -138,6 +136,7 @@ fun SolveScreen(
     val cfg = sessionConfig(sessionMode)
     val dailyPlan = if (sessionMode == SessionMode.REVIEW) vm.dailyReviewPlan.collectAsStateWithLifecycle().value else null
     val s = LocalStrings.current
+    val scheme = MaterialTheme.colorScheme
     val feedback = LocalAppFeedback.current
     val draft = vm.solveInputDraft
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -909,7 +908,7 @@ fun SolveScreen(
                         TextButton(onClick = vm::continueGeneration, enabled = !vm.busy && !vm.dataBusy) {
                             Text(
                                 s["solve.continueGen"],
-                                color = Color(0xFF2196F3),
+                                color = scheme.primary,
                                 textDecoration = TextDecoration.Underline
                             )
                         }
@@ -1092,8 +1091,9 @@ fun SolveScreen(
                         ) {
                             if (quoteReturnAvailable) Surface(
                                 onClick = { returnQuoteTick++ }, shape = CircleShape,
-                                color = (if (darkTheme) Color(0xFF34465E) else Color(0xFFDCE6F8)).copy(alpha = .92f),
-                                contentColor = if (darkTheme) Color(0xFFDCE6F8) else Color(0xFF22354C),
+                                color = scheme.secondaryContainer,
+                                contentColor = scheme.onSecondaryContainer,
+                                border = BorderStroke(1.dp, scheme.outlineVariant),
                                 shadowElevation = 3.dp,
                                 modifier = Modifier.size(44.dp).semantics { contentDescription = s["solve.returnToFollowUp"] }
                             ) {
@@ -1120,17 +1120,6 @@ fun SolveScreen(
                         }
                     }
                 }
-                if (vm.busy) {
-                    Text(
-                        s[vm.toolProgress ?: "solve.waitingResponse"],
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
             }
 
             // 复习结束（手动点按钮走到头、或重做后「下一题」走到头）：
@@ -1156,6 +1145,9 @@ fun SolveScreen(
             }
 
             if (sessionMode == SessionMode.REVIEW) {
+                if (vm.busy) ConversationGenerationStatus(s[vm.toolProgress ?: "solve.waitingResponse"])
+                val familiar = if (darkTheme) Color(0xFF254C31) else Color(0xFFD1EAD5)
+                val vague = if (darkTheme) Color(0xFF624700) else Color(0xFFF9DE9B)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1206,36 +1198,22 @@ fun SolveScreen(
                         onClick = { vm.reviewNext(2, onReviewFinished) },
                         enabled = !vm.reviewBusy && !vm.isDeleted,
                         modifier = Modifier.weight(1f).height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                        colors = ButtonDefaults.buttonColors(containerColor = familiar, contentColor = contrastForeground(familiar))
                     ) { Text(s["solve.familiar"]) }
                     Button(
                         onClick = { vm.reviewNext(1, onReviewFinished) },
                         enabled = !vm.reviewBusy && !vm.isDeleted,
                         modifier = Modifier.weight(1f).height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB300))
+                        colors = ButtonDefaults.buttonColors(containerColor = vague, contentColor = contrastForeground(vague))
                     ) { Text(s["solve.vague"]) }
                     Button(
                         onClick = { vm.reviewNext(0, onReviewFinished) },
                         enabled = !vm.reviewBusy && !vm.isDeleted,
                         modifier = Modifier.weight(1f).height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935))
+                        colors = ButtonDefaults.buttonColors(containerColor = scheme.errorContainer, contentColor = scheme.onErrorContainer)
                     ) { Text(s["solve.forgot"]) }
                 }
             } else if (vm.chatItems.isNotEmpty() || vm.busy) {
-                // 输入栏（与同类题页共用组件：附图 + 公式键盘 + 图库 + 发送）
-                // ★ 生成中也显示：否则拍题后到首字出现之前，整条输入栏会被"答案生成中…"顶掉
-                if (vm.editingSentMessage) Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(s["solve.editingSentMessage"], Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(enabled = !importingAttachments, onClick = {
-                        closeComposer()
-                        vm.cancelSentMessageEdit()
-                    }) { Text(s["common.cancel"]) }
-                }
-                ConversationContextControls(vm.chatItems, draft, replacingKey = vm.editingSentMessageKey,
-                    enabled = !vm.busy && !vm.dataBusy && !importingAttachments)
                 ConversationInputBar(
                     value = draft.text,
                     onValueChange = { if (inputEnabled) draft.appendText(it.removePrefix(draft.text)) },
@@ -1261,7 +1239,22 @@ fun SolveScreen(
                     canChangeImages = !vm.editMessageImagesLocked,
                     hasDocuments = draft.documents.isNotEmpty(),
                     attachments = documentAttachments,
-                    tools = moreTools
+                    tools = moreTools,
+                    generationStatus = if (vm.busy) s[vm.toolProgress ?: "solve.waitingResponse"] else null,
+                    header = {
+                        if (vm.editingSentMessage) Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(s["solve.editingSentMessage"], Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(enabled = !importingAttachments, onClick = {
+                                closeComposer()
+                                vm.cancelSentMessageEdit()
+                            }) { Text(s["common.cancel"]) }
+                        }
+                        ConversationContextControls(vm.chatItems, draft, replacingKey = vm.editingSentMessageKey,
+                            enabled = !vm.busy && !vm.dataBusy && !importingAttachments)
+                    }
                 )
             }
         }

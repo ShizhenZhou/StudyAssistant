@@ -11,6 +11,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -33,17 +36,19 @@ internal fun MoreFunctionsBar(
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
+    val scheme = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (key in listOf("tools.more", "inputFormat.title")) {
                 val open = expanded == key
                 Surface(onClick = { onExpandedChange(if (open) null else key) }, shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (open) 0.9f else 0.55f),
-                    modifier = Modifier.weight(1f).height(28.dp)) {
-                    Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (open) "▾" else "▸", fontSize = 9.sp, color = MaterialTheme.colorScheme.outline)
+                    color = if (open) scheme.primaryContainer else scheme.surfaceContainerHighest,
+                    contentColor = if (open) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).heightIn(min = 28.dp).semantics { selected = open }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (open) "▾" else "▸", fontSize = 10.sp)
                         Spacer(Modifier.width(4.dp))
-                        Text(s[key], fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(s[key], fontSize = 12.sp, fontWeight = if (open) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }
             }
