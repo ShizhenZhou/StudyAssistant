@@ -18,6 +18,23 @@ class AppNoticesTest {
         versions = listOf("v0.7.4.2"), expiresAt = "2026-12-01T00:00:00Z",
         title = mapOf("zh-CN" to "测试公告"), body = mapOf("zh-CN" to "人工数据"))
 
+    @Test fun persistentNoticeMatchesNewerVersionsWithoutExpiringOrRepeating() {
+        val persistent = rule.copy(id = "20261225-132405-01", versions = emptyList(),
+            minVersion = "0.7.9", minVersionCode = 166, expiresAt = null)
+        val doc = AppNoticeDocument(1, 6, emptyList(), listOf(rule), listOf(persistent))
+        val encoded = kotlinx.serialization.json.Json.encodeToString(AppNoticeDocument.serializer(), doc)
+        val parsed = AppNotices.parse(encoded)
+        val future = Instant.parse("2035-01-01T00:00:00Z").toEpochMilli()
+        assertEquals(listOf(persistent), parsed.ordinaryNotices)
+        assertEquals(listOf(rule), parsed.unstableVersions)
+        assertTrue(AppNotices.pending(parsed, "0.7.9_beta2", 165, "main", future, emptyMap()).isEmpty())
+        assertEquals(persistent, AppNotices.pending(parsed, "0.8.0", 170, "main", future, emptyMap()).single().notice)
+        assertEquals(persistent, AppNotices.history(parsed, "0.7.9", 166, "main", future).single().notice)
+        assertTrue(AppNotices.pending(parsed, "0.7.9", 166, "main", future, mapOf("notice:${persistent.id}" to 1))
+            .isEmpty())
+        assertFalse(AppNotices.isExpired(persistent, future))
+    }
+
     @Test fun historyRetainsExpiredButRejectsWithdrawnDisabledFutureAndOtherScopes() {
         val expired = rule.copy(expiresAt = "2026-11-17T00:00:00Z")
         val doc = AppNoticeDocument(1, 1, listOf(expired), emptyList())

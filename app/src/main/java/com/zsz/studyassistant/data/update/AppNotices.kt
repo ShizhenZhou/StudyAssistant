@@ -19,7 +19,7 @@ data class AppNotice(
     val minVersionCode: Long? = null,
     val maxVersionCode: Long? = null,
     val startsAt: String? = null,
-    val expiresAt: String,
+    val expiresAt: String? = null,
     val title: Map<String, String>,
     val body: Map<String, String>,
     val enabled: Boolean = true
@@ -30,7 +30,11 @@ data class AppNotice(
 
 @Serializable
 data class AppNoticeDocument(val schema: Int, val revision: Long,
-    val announcements: List<AppNotice>, val unstableVersions: List<AppNotice>)
+    val announcements: List<AppNotice>, val unstableVersions: List<AppNotice>,
+    // Older schema-1 clients ignore this field and can still read the dated notices.
+    val persistentAnnouncements: List<AppNotice> = emptyList()) {
+    val ordinaryNotices: List<AppNotice> get() = announcements + persistentAnnouncements
+}
 
 data class PendingAppNotice(val notice: AppNotice, val unstable: Boolean) {
     val key: String get() = (if (unstable) "unstable:" else "notice:") + notice.id
@@ -48,11 +52,11 @@ object AppNotices {
         require(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES)
         val document = json.decodeFromString<AppNoticeDocument>(text.removePrefix("\uFEFF"))
         require(document.schema == 1 && document.revision > 0)
-        require(document.announcements.size + document.unstableVersions.size <= 64)
-        val all = document.announcements + document.unstableVersions
+        val all = document.ordinaryNotices + document.unstableVersions
+        require(all.size <= 64)
         require(all.map { it.id }.distinct().size == all.size)
-        for (group in listOf(document.announcements, document.unstableVersions)) {
-            require(group.map { it.id }.distinct().size == group.size)
+        for ((group, dated) in listOf(document.announcements to true, document.unstableVersions to true,
+            document.persistentAnnouncements to false)) {
             for (n in group) {
                 require(Regex("[0-9]{8}-[0-9]{6}-[0-9]{2}").matches(n.id) && n.revision > 0)
                 LocalDateTime.parse(n.id.take(15), DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss")
@@ -70,8 +74,10 @@ object AppNotices {
                 require(n.minVersionCode == null || n.minVersionCode > 0)
                 require(n.maxVersionCode == null || n.maxVersionCode > 0)
                 require(n.minVersionCode == null || n.maxVersionCode == null || n.minVersionCode <= n.maxVersionCode)
-                val end = Instant.parse(n.expiresAt).toEpochMilli()
-                require(n.startsAt == null || Instant.parse(n.startsAt).toEpochMilli() < end)
+                require(dated == (n.expiresAt != null))
+                val end = n.expiresAt?.let(Instant::parse)
+                val start = n.startsAt?.let(Instant::parse)
+                require(start == null || end == null || start < end)
                 for ((values, limit) in listOf(n.title to 120, n.body to 6000)) {
                     require(!values["zh-CN"].isNullOrBlank())
                     require(values.keys.all { it in setOf("zh-CN", "zh-TW", "en", "ja", "ko") })
@@ -83,8 +89,11 @@ object AppNotices {
     }
 
     fun matches(n: AppNotice, installed: String, code: Long, distribution: String, now: Long): Boolean {
-        return matchesScope(n, installed, code, distribution, now) && now < Instant.parse(n.expiresAt).toEpochMilli()
+        return matchesScope(n, installed, code, distribution, now) && !isExpired(n, now)
     }
+
+    fun isExpired(n: AppNotice, now: Long): Boolean =
+        n.expiresAt?.let { now >= Instant.parse(it).toEpochMilli() } == true
 
     private fun matchesScope(n: AppNotice, installed: String, code: Long, distribution: String, now: Long): Boolean {
         if (!n.enabled) return false
@@ -101,7 +110,7 @@ object AppNotices {
     fun pending(document: AppNoticeDocument, installed: String, code: Long, distribution: String,
         now: Long, acknowledged: Map<String, Int>): List<PendingAppNotice> =
         (document.unstableVersions.map { PendingAppNotice(it, true) } +
-            document.announcements.map { PendingAppNotice(it, false) }).filter {
+            document.ordinaryNotices.map { PendingAppNotice(it, false) }).filter {
             it.notice.revision > (acknowledged[it.key] ?: 0) && matches(it.notice, installed, code, distribution, now)
         }
 
@@ -110,7 +119,7 @@ object AppNotices {
     /** History uses only the newly fetched document; expiry and acknowledgement do not hide it. */
     fun history(document: AppNoticeDocument, installed: String, code: Long, distribution: String,
         now: Long): List<PendingAppNotice> =
-        (document.announcements.map { PendingAppNotice(it, false) } +
+        (document.ordinaryNotices.map { PendingAppNotice(it, false) } +
             document.unstableVersions.map { PendingAppNotice(it, true) })
             .filter { matchesScope(it.notice, installed, code, distribution, now) }
             .sortedByDescending { it.notice.id }
@@ -119,7 +128,7 @@ object AppNotices {
     fun nextChangeAt(document: AppNoticeDocument, fetchedAt: Long, now: Long): Long? {
         if (!cacheFresh(fetchedAt, now)) return null
         val cacheEnd = if (fetchedAt > Long.MAX_VALUE - CACHE_MAX_AGE) Long.MAX_VALUE else fetchedAt + CACHE_MAX_AGE
-        return (document.announcements + document.unstableVersions).asSequence()
+        return (document.ordinaryNotices + document.unstableVersions).asSequence()
             .flatMap { sequenceOf(it.startsAt, it.expiresAt).filterNotNull() }
             .map { Instant.parse(it).toEpochMilli() }.plus(cacheEnd).filter { it > now }.minOrNull()
     }

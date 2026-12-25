@@ -10,8 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.zsz.studyassistant.data.AppNoticeHistory
+import com.zsz.studyassistant.data.AppNotices
 import com.zsz.studyassistant.data.PendingAppNotice
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
@@ -76,7 +76,7 @@ private fun AppNoticeHistoryCard(item: PendingAppNotice, language: UiLang, label
                     Text(s[if (item.unstable) "notices.unstableTitle" else "notices.title"], style = MaterialTheme.typography.labelMedium)
                     Text(localized(item.notice.title), style = MaterialTheme.typography.titleMedium)
                     Text(labels.format("published", "time" to published), style = MaterialTheme.typography.labelSmall)
-                    if (System.currentTimeMillis() >= Instant.parse(item.notice.expiresAt).toEpochMilli())
+                    if (AppNotices.isExpired(item.notice, System.currentTimeMillis()))
                         Text(labels["expired"], style = MaterialTheme.typography.labelSmall)
                     Text(localized(item.notice.body), style = MaterialTheme.typography.bodyMedium)
                 }

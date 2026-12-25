@@ -1,7 +1,31 @@
 {
   "schema": 1,
-  "revision": 5,
+  "revision": 6,
   "announcements": [],
+  "persistentAnnouncements": [
+    {
+      "id": "20261225-132405-01",
+      "revision": 1,
+      "distributions": ["main", "compat"],
+      "channels": ["stable", "beta"],
+      "minVersion": "0.7.9",
+      "minVersionCode": 166,
+      "title": {
+        "zh-CN": "v0.7.9 设置调整与反馈",
+        "zh-TW": "v0.7.9 設定調整與意見回饋",
+        "en": "v0.7.9 settings changes and feedback",
+        "ja": "v0.7.9 の設定変更とフィードバック",
+        "ko": "v0.7.9 설정 변경 및 의견 보내기"
+      },
+      "body": {
+        "zh-CN": "更新到 v0.7.9 正式版后，解题模式将在首次启动时自动切换到「思考模式」，以避免快速模式降低答案生成质量。之后可在设置中重新选择模式。\n\n应用主题也会一次性恢复默认配色。从 v0.7.9 起，可在「外观与语言」中单独设置提问气泡和气泡内引用的颜色，副主题色默认开启并使用绿色。\n\n如果遇到 Bug 或其他问题，欢迎通过 GitHub Issues 或其他渠道反馈。",
+        "zh-TW": "更新到 v0.7.9 正式版後，解題模式會在首次啟動時自動切換至「思考模式」，以免快速模式影響答案生成品質。之後可在設定中重新選擇模式。\n\n應用程式主題也會一次性恢復預設配色。從 v0.7.9 起，可在「外觀與語言」中單獨設定提問氣泡及氣泡內引用的顏色，副主題色預設啟用綠色。\n\n如果遇到 Bug 或其他問題，歡迎透過 GitHub Issues 或其他管道回饋。",
+        "en": "When you first open the app after updating to stable v0.7.9, it switches to Thinking mode to avoid the lower answer quality of Fast mode. You can change modes again in Settings.\n\nThe app also restores its default theme colours once. Starting with v0.7.9, use Appearance & language to set a separate colour for question bubbles and quotes inside them. The secondary colour is enabled in green by default.\n\nPlease report bugs or other issues through GitHub Issues or any other feedback channel you use.",
+        "ja": "正式版 v0.7.9 への更新後、初回起動時に思考モードへ自動で切り替わります。高速モードによる回答品質の低下を防ぐためです。その後は設定から再度切り替えられます。\n\nテーマの配色も一度だけ既定に戻ります。v0.7.9 以降は「外観と言語」で、質問の吹き出しと吹き出し内の引用の色を個別に設定できます。サブカラーは既定で緑が有効になります。\n\n不具合やほかの問題があれば、GitHub Issues や他の窓口からお知らせください。",
+        "ko": "v0.7.9 정식 버전으로 업데이트한 뒤 처음 실행하면 사고 모드로 자동 전환됩니다. 빠른 모드에서 답변 품질이 떨어지는 것을 방지하기 위해서입니다. 이후에는 설정에서 모드를 다시 선택할 수 있습니다.\n\n앱의 테마 색상도 한 번 기본값으로 돌아갑니다. v0.7.9부터는 외관 및 언어에서 질문 말풍선과 말풍선 안의 인용문 색상을 별도로 설정할 수 있습니다. 보조 색상은 기본적으로 초록색으로 켜집니다.\n\n버그나 다른 문제가 있으면 GitHub Issues 또는 다른 채널을 통해 알려 주세요."
+      }
+    }
+  ],
   "unstableVersions": [
     {
       "id": "20261128-165911-01",

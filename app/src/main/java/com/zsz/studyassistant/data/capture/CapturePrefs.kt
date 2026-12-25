@@ -1,6 +1,7 @@
 package com.zsz.studyassistant.data
 
 import android.content.Context
+import android.content.SharedPreferences
 
 /** 拍照和解题偏好，与主题、语言共用 settings。 */
 object CapturePrefs {
@@ -17,6 +18,23 @@ object CapturePrefs {
         prefs(c).edit().putString(KEY_CUSTOM_PROMPT, v).apply()
     // 两种模式都使用 deepseek-flash。保留旧版明确选择的快速模式，缺省和未知值都开启思考。
     private const val KEY_SOLVE_MODEL = "solve_model"
+    private const val KEY_V079_DEFAULTS_APPLIED = "v079_defaults_applied"
+
+    /** Apply the release defaults before any screen reads them. The same edit records completion. */
+    internal fun applyV079Defaults(settings: SharedPreferences, versionCode: Int) {
+        if (versionCode < 166 || settings.getBoolean(KEY_V079_DEFAULTS_APPLIED, false)) return
+        settings.edit()
+            .remove(KEY_SOLVE_MODEL)
+            .remove("theme")
+            .remove("theme_color")
+            .remove("theme_color_custom")
+            .remove("theme_secondary_enabled")
+            .remove("theme_secondary_color")
+            .remove("theme_secondary_custom")
+            .putBoolean(KEY_V079_DEFAULTS_APPLIED, true)
+            .apply()
+    }
+
     fun thinkingEnabled(c: Context): Boolean = prefs(c).getString(KEY_SOLVE_MODEL, null) != "flash"
     fun setThinkingEnabled(c: Context, enabled: Boolean) =
         prefs(c).edit().putString(KEY_SOLVE_MODEL, if (enabled) "reasoner" else "flash").apply()

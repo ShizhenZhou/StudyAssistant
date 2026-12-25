@@ -68,7 +68,7 @@ AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSd
 
 - 🎨 Pick a secondary colour for question bubbles and quotes within bubbles. It starts enabled in green and supports custom colours and live previews.
 - 💬 Improved readability in light and dark themes, with distinct quotes and refinements to reasoning, status messages, selection and review controls.
-- 🧠 Thinking mode is the default and saved choices are respected. Added a switch to let AI decide when to use the web and reorganised settings.
+- 🧠 On first launch after updating, the app switches to Thinking mode and restores the default appearance. It follows the system theme and uses purple and green. You can change these settings again. Added a switch to let AI decide when to use the web and reorganised settings.
 - 🛠️ Updated build tools and UI dependencies and improved the colour palette layout on narrow screens.
 - 📌 `versionCode` **166**.
 
