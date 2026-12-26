@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,21 +44,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.zsz.studyassistant.MainViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** 练同类题：AI 出一道同类题，先只显示题目，可互动；顶部「查看答案」再显示答案 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
-    androidx.compose.runtime.DisposableEffect(vm) { onDispose { vm.abortSimilar() } }
+    val activity = androidx.activity.compose.LocalActivity.current
+    androidx.compose.runtime.DisposableEffect(vm, activity) {
+        onDispose { if (activity?.isChangingConfigurations != true) vm.abortSimilar() }
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val s = LocalStrings.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val sessionId = vm.similarIdentity
-    var input by remember(sessionId) { mutableStateOf("") }
+    val input = vm.similarInput
     // 多选（长按进入）：与原消息界面就地操作
     var showSaveDialog by remember(sessionId) { mutableStateOf(false) }
     // 思考区展开/折叠的全局记忆（与解题页共用同一份偏好，跨题目一致）
@@ -67,11 +66,14 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
         mutableStateOf(com.zsz.studyassistant.data.CapturePrefs.thinkExpandPref(context))
     }
     // 追问附图（与解题页一致，最多 3 张）
-    var selectedImages by remember(sessionId) { mutableStateOf<List<ByteArray>>(emptyList()) }
-    var pickingImages by remember(sessionId) { mutableStateOf(false) }
     var pickerSession by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    val imageScope = rememberCoroutineScope()
     val feedback = LocalAppFeedback.current
+    LaunchedEffect(input, input.imageImportFailed) {
+        if (input.imageImportFailed) {
+            input.imageImportFailed = false
+            feedback.show(s["camera.errRead"])
+        }
+    }
     val categories by vm.categories.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
     // 系统相册（有序选择）→ 追加附图
@@ -80,19 +82,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
     ) { uris ->
         val owner = pickerSession
         pickerSession = null
-        if (owner == sessionId && owner == vm.similarIdentity && uris.isNotEmpty() && !pickingImages) {
-            val remaining = (3 - selectedImages.size).coerceAtLeast(0)
-            pickingImages = true
-            imageScope.launch {
-                try {
-                    val picked = withContext(Dispatchers.IO) { urisToCompressedBytes(context, uris.take(remaining)) }
-                    if (owner == vm.similarIdentity) {
-                        if (picked == null) feedback.show(s["camera.errRead"])
-                        else selectedImages = (selectedImages + picked).take(3)
-                    }
-                } finally { pickingImages = false }
-            }
-        }
+        if (owner != null) vm.importSimilarImages(owner, uris)
     }
     var scrollTopTick by remember { mutableIntStateOf(0) }
     // 「收起答案」时立刻回顶
@@ -334,28 +324,36 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
             // 底部：输入栏（与解题页同一组件：附图 + 公式键盘 + 图库 + 发送）
             if (vm.similarCanSave) {
                 ConversationInputBar(
-                    value = input,
-                    onValueChange = { input = it },
-                    images = selectedImages,
-                    onRemoveImage = { selectedImages = selectedImages - it },
+                    value = input.text,
+                    onValueChange = { input.text = it },
+                    images = input.images,
+                    onRemoveImage = { input.images = input.images - it },
                     onPickImages = {
-                        pickerSession = sessionId
-                        imagePicker.launch(imagePickRequest(maxItems = 3))
+                        if (pickerSession == null && sessionId == vm.similarIdentity) {
+                            pickerSession = sessionId
+                            try {
+                                imagePicker.launch(imagePickRequest(maxItems = 3))
+                            } catch (_: Exception) {
+                                pickerSession = null
+                                input.imageImportFailed = true
+                            }
+                        }
                     },
+                    canPickImages = !input.importingImages && pickerSession == null,
                     onSend = {
-                        val text = input
-                        val images = selectedImages
+                        val text = input.text
+                        val images = input.images
                         if (sessionId == vm.similarIdentity) {
                             vm.sendSimilar(text, images, onAccepted = {
                                 focus.clearFocus(force = true)
                                 keyboard?.hide()
-                                if (input == text) input = ""
-                                selectedImages = selectedImages.filterNot { it in images }
+                                if (input.text == text) input.text = ""
+                                input.images = input.images.filterNot { it in images }
                                 scrollBottomTick++
                             }, onFailure = { feedback.show(it) })
                         }
                     },
-                    busy = vm.similarBusy || pickingImages,
+                    sendBlocked = vm.similarBusy || input.importingImages || pickerSession != null,
                     hint = s["similar.hint"],
                     sendLabel = s["solve.send"],
                     imageDesc = s["solve.imageDesc"],

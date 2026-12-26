@@ -911,8 +911,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     dao.purgeOrphanQuestionTags()
                     dao.purgeOrphanImages()
                 }
-                repairQuestionImages()
-                maintained = true
+                maintained = scanQuestionImages(repair = true).skipped == 0
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -925,49 +924,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * 只使用 savedQuestionId 明确关联的记录补图；只追加，不改写原会话、不按题干猜配。
-     * 异常向上传播，由维护流程的事务负责回滚。
-     */
-    /** 从现有表、旧主图、题目会话和明确关联的记录收集原图；不修改这些来源。 */
-    private suspend fun recoverableImages(q: Question, includeSession: Boolean): List<ByteArray> {
-        val result = dao.imagesForQuestion(q.id).sortedBy { it.position }.map { it.bytes }.toMutableList()
-        q.imageBytes?.let { result.add(it) }
-        val keys = questionImageBase64(q.conversationJson).toMutableList()
-        if (includeSession) {
-            // 不根据“题干恰好相同”猜关联，避免把另一道题的图补进来。
-            val session = dao.historyImageSource(q.id)
-            session?.imageBytes?.let { result.add(it) }
-            session?.imagesJson?.let { keys += json.decodeFromString<List<String>>(it) }
-            keys += questionImageBase64(session?.conversationJson)
-        }
-        keys.filter { it.isNotBlank() }.forEach { result.add(Base64.decode(it, Base64.NO_WRAP)) }
-        return result
-    }
+    private data class ImageMaintenanceResult(val affected: Int, val skipped: Int)
 
-    /** One bounded pass; each question commits separately so normal writes can interleave. */
-    private suspend fun repairQuestionImages() {
+    /** A failed row leaves its sources intact and cannot roll back other questions. */
+    private suspend fun scanQuestionImages(repair: Boolean = false, stopAtFirst: Boolean = false): ImageMaintenanceResult {
         val db = AppDatabase.get(getApplication())
         var after: QuestionId = ""
+        var affected = 0
+        var skipped = 0
         while (true) {
             val ids = dao.imageRepairIds(after, 32)
             if (ids.isEmpty()) break
             for (id in ids) {
                 currentCoroutineContext().ensureActive()
-                db.withWriteTransaction<Unit> {
-                    val row = dao.questionPreviewOnce(id)?.takeUnless { it.deleted } ?: return@withWriteTransaction
-                    val source = dao.questionImageSource(id)
-                    val q = Question(id = row.id, text = "", answer = "", imageBytes = source.imageBytes,
-                        conversationJson = source.conversationJson)
-                    val images = recoverableImages(q, includeSession = true)
-                    dao.appendMissingImages(id, images, "repair")
-                    if (source.imageBytes == null) images.firstOrNull { it.isNotEmpty() }?.let {
-                        dao.setQuestionImage(id, it)
+                try {
+                    // The DAO's transactional chunk readers require the writer connection.
+                    val changed = db.withWriteTransaction { inspectQuestionImages(id, repair) }
+                    if (changed) {
+                        affected++
+                        if (stopAtFirst) return ImageMaintenanceResult(affected, skipped)
                     }
-                }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { skipped++ }
             }
             after = ids.last()
         }
+        return ImageMaintenanceResult(affected, skipped)
+    }
+
+    private suspend fun inspectQuestionImages(id: QuestionId, repair: Boolean): Boolean {
+        if (dao.questionPreviewOnce(id)?.deleted != false) return false
+        val source = dao.questionImageSource(id)
+        val existing = dao.imagesForQuestion(id).sortedBy { it.position }.map { it.bytes }
+        val session = dao.historyImageSource(id)
+        val keys = questionImageBase64(source.conversationJson) +
+            session?.imagesJson?.let { json.decodeFromString<List<String>>(it) }.orEmpty() +
+            questionImageBase64(session?.conversationJson)
+        val candidates = listOfNotNull(source.imageBytes, session?.imageBytes) +
+            keys.filter(String::isNotBlank).map { Base64.decode(it, Base64.NO_WRAP) }
+        val missing = com.zsz.studyassistant.data.additionalQuestionImages(existing, candidates)
+        val missingPrimary = if (source.imageBytes == null) (existing + candidates).firstOrNull { it.isNotEmpty() } else null
+        if (repair) {
+            if (missing.isNotEmpty()) check(dao.appendMissingImages(id, missing, "repair") == missing.size)
+            missingPrimary?.let { dao.setQuestionImage(id, it) }
+        }
+        return missing.isNotEmpty() || missingPrimary != null
     }
 
     /** 原图只按内容去重追加；保留已有主图和顺序，缺图插入失败向上传播。 */
@@ -2077,12 +2078,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             databaseVersionReadFailed = false
             hasLegacyData = false
             try {
-                currentDatabaseVersion = readDatabaseVersion()
-                hasLegacyData = needsImageUpgrade()
+                try {
+                    currentDatabaseVersion = readDatabaseVersion()
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) {
+                    databaseVersionReadFailed = true
+                    return@launch
+                }
+                hasLegacyData = scanQuestionImages(stopAtFirst = true).affected > 0
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                databaseVersionReadFailed = true
+            } catch (_: Exception) { /* Keep the verified database version visible. */
             } finally {
                 dataMaintenanceMutex.unlock()
             }
@@ -2281,7 +2287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val baseline = if (shownV9Previously) 9 else 0
                 val previous = prefs.getInt("data_upgrade_seen_schema", baseline)
                 val prompted = prefs.getInt("data_upgrade_prompted_schema", baseline)
-                val legacy = needsImageUpgrade()
+                val legacy = scanQuestionImages(stopAtFirst = true).affected > 0
                 val shouldPrompt = com.zsz.studyassistant.data.needsDataUpgradePrompt(
                     schema, previous, prompted, legacy
                 )
@@ -2313,18 +2319,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (goUpgrade) openDataUpgradePage = true
     }
 
-    /** 还有"有图但没进新表"的题 ⇒ 需要升级（一次查询 + 一次轻扫描） */
-    private suspend fun needsImageUpgrade(): Boolean {
-        for (row in dao.questionsWithConversationOnce()) {
-            val q = dao.heavyOnce(row.id) ?: continue
-            val existing = dao.imagesForQuestion(q.id).map { it.bytes }
-            val candidates = recoverableImages(q, includeSession = true)
-            if (com.zsz.studyassistant.data.additionalQuestionImages(existing, candidates).isNotEmpty()) return true
-            if (q.imageBytes == null && candidates.any { it.isNotEmpty() }) return true
-        }
-        return false
-    }
-
     /**
      * 记录补图检查成功；与用户确认数据库结构升级的记录分开。
      * 幂等、可重复执行；只做加法（不动已有图、不改 `imageBytes`）。
@@ -2350,7 +2344,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             dataBusy = true
             try {
                 val s = com.zsz.studyassistant.ui.stringsFor(uiLang)
-                val db = AppDatabase.get(getApplication())
                 val schema = readDatabaseVersion()
                 val prefs = getApplication<Application>()
                     .getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
@@ -2358,26 +2351,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     schema, prefs.getInt("data_upgrade_prompted_schema", 0),
                     prefs.getInt("data_upgrade_confirmed_schema", 0)
                 )
-                var needed = false
-                var count = 0
-                db.withWriteTransaction {
-                    needed = needsImageUpgrade()
-                    if (needed) {
-                        repairQuestionImages()
-                        check(!needsImageUpgrade())
-                    }
-                    count = dao.countQuestions()
+                val result = scanQuestionImages(repair = true)
+                if (result.skipped == 0) {
+                    recordImageRepairSuccess()
+                    if (isUpgrade) prefs.edit().putInt("data_upgrade_confirmed_schema", schema).apply()
                 }
-                // 只有事务提交且复查完整后，才写入完成记录。
-                recordImageRepairSuccess()
-                if (isUpgrade) prefs.edit().putInt("data_upgrade_confirmed_schema", schema).apply()
                 currentDatabaseVersion = schema
                 databaseVersionReadFailed = false
                 hasLegacyData = false
-                upgradeMessageIsError = false
-                upgradeMessage = if (needed || (isUpgrade && confirmationNeeded)) {
-                    s.format(if (isUpgrade) "data.upgradeDone" else "data.repairDone", "n" to "$count")
-                } else s[if (isUpgrade) "data.upgradeNotNeeded" else "data.repairNotNeeded"]
+                upgradeMessageIsError = result.skipped > 0
+                upgradeMessage = when {
+                    result.skipped > 0 -> s.format("data.repairPartial", "n" to "${result.affected}", "skipped" to "${result.skipped}")
+                    result.affected > 0 || (isUpgrade && confirmationNeeded) ->
+                        s.format(if (isUpgrade) "data.upgradeDone" else "data.repairDone", "n" to "${dao.countQuestions()}")
+                    else -> s[if (isUpgrade) "data.upgradeNotNeeded" else "data.repairNotNeeded"]
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -3382,6 +3370,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val source = currentReviewQuestion ?: return
         similarCreatedAt = System.currentTimeMillis()
         similarIdentity = QuestionIdentity.create(similarCreatedAt)
+        similarInput = SimilarInput()
         similarSourceCategoryId = source.categoryId
         similarQuestion = null
         similarAnswer = null
@@ -3645,6 +3634,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- 同类题：存错题本（逻辑与解题页一致：分类 + 标签，可取消保存）----
     internal var similarIdentity = QuestionIdentity.create()
         private set
+    internal class SimilarInput {
+        var text by mutableStateOf("")
+        var images by mutableStateOf<List<ByteArray>>(emptyList())
+        var importingImages by mutableStateOf(false)
+        var imageImportFailed by mutableStateOf(false)
+    }
+    internal var similarInput by mutableStateOf(SimilarInput())
+        private set
+
+    internal fun importSimilarImages(owner: QuestionId, uris: List<android.net.Uri>) {
+        val input = similarInput
+        val count = (3 - input.images.size).coerceAtLeast(0)
+        if (owner != similarIdentity || input.importingImages || uris.isEmpty() || count == 0) return
+        input.importingImages = true
+        viewModelScope.launch {
+            try {
+                val picked = withContext(Dispatchers.IO) {
+                    com.zsz.studyassistant.ui.urisToCompressedBytes(getApplication(), uris.take(count))
+                }
+                if (input === similarInput) {
+                    if (picked == null) input.imageImportFailed = true
+                    else input.images = (input.images + picked).take(3)
+                }
+            } finally {
+                input.importingImages = false
+            }
+        }
+    }
+
     private var similarCreatedAt = System.currentTimeMillis()
     var similarSavedQuestionId by mutableStateOf<QuestionId?>(null)
         private set

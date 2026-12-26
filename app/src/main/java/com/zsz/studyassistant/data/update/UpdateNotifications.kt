@@ -115,9 +115,9 @@ class UpdateNotificationWorker(context: Context, parameters: WorkerParameters) :
         // The same history policy as the foreground check; notifications remain stable-only.
         val releases = UpdateChecker.fetchAvailable(context) ?: return Result.success()
         UpdatePromptStore.accept(context, releases)
-        val release = UpdatePromptStore.release.value ?: return Result.success()
         currentCoroutineContext().ensureActive()
         UpdateChecker.markChecked(context)
+        val release = UpdatePromptStore.release.value ?: return Result.success()
         UpdateNotifications.postIfNeeded(context, release)
         // Unavailable networks are handled at the next period, without a retry loop.
         return Result.success()

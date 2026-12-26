@@ -87,8 +87,13 @@ data class ImageRepairSource(val imageBytes: ByteArray?, val conversationJson: S
 
 @Dao
 interface QuestionDao {
+    suspend fun updateAnswerContent(id: QuestionId, text: String, answer: String, conversation: String?) {
+        requireStorableText(text, answer, conversation)
+        updateAnswerContentRow(id, text, answer, conversation)
+    }
+
     @Query("UPDATE questions SET text = :text, answer = :answer, conversationJson = :conversation WHERE id = :id AND deleted = 0")
-    suspend fun updateAnswerContent(id: QuestionId, text: String, answer: String, conversation: String?)
+    suspend fun updateAnswerContentRow(id: QuestionId, text: String, answer: String, conversation: String?)
 
     @Query("SELECT id,substr(text,1,256) AS text,substr(answer,1,256) AS answer,createdAt,deleted,categoryId FROM questions WHERE deleted = 0 ORDER BY createdAt DESC")
     fun getAll(): Flow<List<QuestionPreview>>
@@ -122,6 +127,7 @@ interface QuestionDao {
 
     @androidx.room3.Transaction
     suspend fun insertQuestionWithId(q: Question): QuestionId {
+        requireStorableText(q.text, q.answer, q.conversationJson)
         insert(q)
         return q.id
     }
@@ -369,10 +375,6 @@ interface QuestionDao {
     @Query("UPDATE questions SET imageBytes = :img WHERE id = :id")
     suspend fun setQuestionImage(id: QuestionId, img: ByteArray)
 
-    /** 维护候选只读取轻字段；调用方逐题 heavyOnce 分段读取会话，避免批量 CursorWindow 溢出。 */
-    @Query("SELECT id, substr(text,1,256) AS text, substr(answer,1,256) AS answer, createdAt, deleted, categoryId FROM questions WHERE deleted = 0")
-    suspend fun questionsWithConversationOnce(): List<QuestionPreview>
-
     @Query("""SELECT q.id FROM questions q WHERE q.deleted=0 AND q.id>:afterId AND
         (q.imageBytes IS NOT NULL OR q.conversationJson IS NOT NULL OR
          EXISTS(SELECT 1 FROM question_images i WHERE i.questionId=q.id) OR
@@ -566,14 +568,20 @@ interface QuestionDao {
     // ---- 搜题记录（solve_sessions，方案 B：与 questions 完全隔离）----
 
     @androidx.room3.Transaction
-    suspend fun insertSolveSession(s: SolveSession): Long = insertSolveSessionRow(DatabasePlatform.prepareSession(s))
+    suspend fun insertSolveSession(s: SolveSession): Long {
+        requireStorableText(s.text, s.answer, s.conversationJson, s.imagesJson)
+        return insertSolveSessionRow(DatabasePlatform.prepareSession(s))
+    }
 
     @Insert
     suspend fun insertSolveSessionRow(s: SolveSession): Long
 
     /** 按 id 更新整条记录（追问/继续生成时把最新 text/answer/conversationJson 写回同一条） */
     @androidx.room3.Transaction
-    suspend fun updateSolveSession(s: SolveSession) = updateSolveSessionRow(DatabasePlatform.prepareSession(s))
+    suspend fun updateSolveSession(s: SolveSession) {
+        requireStorableText(s.text, s.answer, s.conversationJson, s.imagesJson)
+        updateSolveSessionRow(DatabasePlatform.prepareSession(s))
+    }
 
     @Update
     suspend fun updateSolveSessionRow(s: SolveSession)

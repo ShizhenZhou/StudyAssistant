@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadLimitsTest {
+    @Test fun longConversationReadsPastFormerEightMiBLimit() = runBlocking {
+        val size = 8 * 1024 * 1024 + 93
+        org.junit.Assume.assumeTrue(storedTextLimit() >= size)
+        val chunk = "x".repeat(65536)
+        var reads = 0
+        val text = readChunkedText(size) { _, count ->
+            reads++
+            chunk.take(count)
+        }
+        assertEquals(size, text?.length)
+        assertEquals(129, reads)
+        assertEquals(16 * 1024 * 1024, storedTextLimit(128L * 1024 * 1024))
+    }
+
     @Test fun oversizedTextIsRejectedBeforeReading() = runBlocking {
         var reads = 0
         try {

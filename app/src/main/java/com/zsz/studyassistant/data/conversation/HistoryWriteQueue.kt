@@ -29,11 +29,11 @@ internal class HistoryWriteQueue {
 }
 
 /** Caller holds a database transaction and the history write lock. A missing UPDATE stays missing. */
-internal suspend fun persistHistoryWrite(dao: QuestionDao, row: SolveSession, allowCreate: Boolean, cutoff: Long) {
-    val previous = dao.solveSessionOnce(row.id)
+internal suspend fun persistHistoryWrite(dao: QuestionDao, row: SolveSession, allowCreate: Boolean, cutoff: Long,
+                                         previousCreatedAt: Long?) {
     val linked = row.copy(savedQuestionId = row.id.takeIf { dao.questionExists(it) })
-    if (previous != null) {
-        dao.updateSolveSession(linked.copy(createdAt = QuestionIdentity.earliest(previous.createdAt, row.createdAt)))
+    if (previousCreatedAt != null) {
+        dao.updateSolveSession(linked.copy(createdAt = QuestionIdentity.earliest(previousCreatedAt, row.createdAt)))
     } else if (allowCreate && row.createdAt >= cutoff) {
         dao.insertSolveSession(linked)
     }

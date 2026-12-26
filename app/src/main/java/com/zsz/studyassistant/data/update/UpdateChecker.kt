@@ -46,6 +46,7 @@ object UpdateChecker {
     const val RELEASES_URL = "$REPO_URL/releases"
     private const val RELEASES_API = "https://api.github.com/repos/$REPO/releases"
     private const val API_LATEST = "$RELEASES_API/latest"
+    internal const val MAIN_LATEST_MANIFEST = "$RELEASES_URL/latest/download/update-manifest.json"
     internal const val COMPAT_HINTS_URL = "https://raw.githubusercontent.com/$REPO/main/config/compat-update-hints.json"
 
     /** 本项目 release 包的签名证书 SHA-256（小写十六进制）；换证书时必须同步修改 */
@@ -564,24 +565,35 @@ object UpdateChecker {
         return (document.value as? JsonObject)?.let(::parseRelease)?.let { hydrate(it, session, document.official) }
     }
 
-    private fun directCompatManifest(tag: String, channel: Channel, text: String): ReleaseInfo? = runCatching {
-        val root = parseManifest(text)
+    private fun directReleaseManifest(tag: String, channel: Channel, root: JsonObject): ReleaseInfo? = runCatching {
         require(root["channel"] == JsonPrimitive(if (channel == Channel.BETA) "beta" else "stable"))
         val name = root["apkName"]!!.jsonPrimitive.content
-        val size = root["apkSize"]!!.jsonPrimitive.content.toLong()
+        val size = root["apkSize"]!!.jsonPrimitive.content.toLong().also { require(it in 1..536870912L) }
         val version = tag.removePrefix("compat_v").removePrefix("v")
         val exactVersion = Regex.escape(version)
         val stamp = "[0-9]{12}(?:[0-9]{2})?"
-        val allowedName = if (version.endsWith("_Compat")) "(?:SA|SA-ENF)-$exactVersion-$stamp\\.apk"
+        val distribution = tagDistribution(tag)
+        val allowedName = if (distribution == "main" || version.endsWith("_Compat")) "(?:SA|SA-ENF)-$exactVersion-$stamp\\.apk"
             else "SACompat-$exactVersion-$stamp(?:-ENF)?\\.apk"
         require(Regex(allowedName).matches(name) && BuildIdentity.assetTime(name, version) > 0)
         val url = "$RELEASES_URL/download/$tag/$name"
         require(isReleaseAssetUrl(url, tag))
         val candidate = ReleaseInfo(tag, normalizeVersion(tag), "", name, url, null, size,
-            channel = channel, distribution = "compat")
+            channel = channel, distribution = distribution)
         // The attachment supplies an APK digest, but it has no independently listed patch assets.
         withManifest(candidate, root)?.copy(mandatory = false, deltas = emptyList())
     }.getOrNull()
+
+    private fun directMainLatest(session: FetchSession, deviceSdk: Int): DiscoveredRelease? {
+        val result = session.read(MAIN_LATEST_MANIFEST, manifestClient, 65536, "application/json",
+            MAIN_LATEST_MANIFEST, officialOnly = true) as? ManifestFetch.Body ?: return null
+        val root = runCatching { parseManifest(result.text) }.getOrNull() ?: return null
+        val version = (root["version"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (!Regex("[0-9]+(?:\\.[0-9]+){2,3}").matches(version)) return null
+        val release = directReleaseManifest("v$version", Channel.STABLE, root) ?: return null
+        if (compatibilityError(release, deviceSdk, "main") != null) return null
+        return DiscoveredRelease(release, trusted = false, directOnly = true)
+    }
 
     private fun hintedCompatReleases(listSession: FetchSession, deviceSdk: Int,
                                      listedTags: Set<String>): Pair<DiscoveredRelease?, DiscoveredRelease?> {
@@ -604,7 +616,8 @@ object UpdateChecker {
                 val manifestUrl = "$RELEASES_URL/download/$tag/update-manifest.json"
                 when (val direct = session.read(manifestUrl, manifestClient, 65536, "application/json", manifestUrl,
                     officialOnly = true, rejectHttpErrors = true)) {
-                    is ManifestFetch.Body -> return directCompatManifest(tag, channel, direct.text)
+                    is ManifestFetch.Body -> return runCatching { parseManifest(direct.text) }.getOrNull()
+                        ?.let { directReleaseManifest(tag, channel, it) }
                         ?.takeIf { inCurrentDistribution(it, "compat", deviceSdk) }
                         ?.let { DiscoveredRelease(it, trusted = false, directOnly = true) }
                     ManifestFetch.Invalid -> return null
@@ -633,7 +646,8 @@ object UpdateChecker {
         if (BuildConfig.DISTRIBUTION == "compat") return@withContext fetchAvailable(context)?.stable
         val session = FetchSession(context?.let(UpdateTransport::load) ?: UpdateTransport.Config(),
             clientFor = { UpdateHttpCache.client(context, it) })
-        latest(session)?.release?.takeIf { inCurrentDistribution(it) }
+        latest(session)?.release?.takeIf { compatibilityError(it) == null }
+            ?: directMainLatest(session, Build.VERSION.SDK_INT)?.release
     }
 
     /** Attachment metadata may reveal that an apparent stable candidate is actually beta. */
@@ -734,6 +748,13 @@ object UpdateChecker {
                 if (fallback.release.channel == Channel.STABLE) stable = fallback
                 else beta = listOfNotNull(beta, fallback).maxWithOrNull(order)
             }
+        val compatibleStable = stable?.release?.let { compatibilityError(it, deviceSdk, distribution) == null } == true
+        if (distribution == "main" && !compatibleStable) {
+            directMainLatest(session, deviceSdk)?.let { fallback ->
+                stable = fallback
+                complete = false
+            }
+        }
 
         fun embedded(candidate: Pair<ReleaseInfo, List<JsonObject>>): DiscoveredRelease? {
             val release = candidate.first

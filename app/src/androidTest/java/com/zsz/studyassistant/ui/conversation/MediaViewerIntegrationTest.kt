@@ -125,7 +125,7 @@ class MediaViewerIntegrationTest {
                     MaterialTheme {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             ConversationInputBar(value = "", onValueChange = {}, images = images,
-                                onRemoveImage = {}, onPickImages = {}, onSend = {}, busy = false,
+                                onRemoveImage = {}, onPickImages = {}, canPickImages = true, onSend = {}, sendBlocked = false,
                                 hint = "Synthetic media fixture", sendLabel = "Send", imageDesc = "Fixture image",
                                 modifier = Modifier.fillMaxWidth())
                         }

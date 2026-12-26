@@ -4,14 +4,22 @@ import java.io.InputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+// Persisted conversations include base64 attachments across turns. Budget the whole
+// UTF-16 value and the builder/copy together, with an absolute ceiling for old rows.
+internal fun storedTextLimit(heapBytes: Long = Runtime.getRuntime().maxMemory()): Int =
+    minOf(32L * 1024 * 1024, heapBytes / 8).toInt()
+
+internal fun requireStorableText(vararg fields: String?) {
+    val limit = storedTextLimit()
+    require(fields.all { it == null || it.length <= limit }) { "Text exceeds safe storage size" }
+}
+
 suspend fun readChunkedText(length: Int?, part: suspend (Int,Int) -> String?): String? {
     if (length == null) return null
     currentCoroutineContext().ensureActive()
-    // Budget the complete UTF-16 string, not just each CursorWindow chunk.
-    // The builder and final copy can coexist, so reserve only a fraction of the heap.
-    val maxUnits = (minOf(16L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 16) / 2).toInt()
+    val maxUnits = storedTextLimit()
     require(length >= 0 && length <= maxUnits) { "Text exceeds safe read size" }
-    val result = StringBuilder(minOf(length, 65536))
+    val result = StringBuilder(length)
     var position = 1
     while (position <= length) {
         currentCoroutineContext().ensureActive()

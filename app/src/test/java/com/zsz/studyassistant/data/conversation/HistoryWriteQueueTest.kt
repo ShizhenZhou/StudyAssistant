@@ -15,7 +15,6 @@ class HistoryWriteQueueTest {
         val dao = Proxy.newProxyInstance(QuestionDao::class.java.classLoader, arrayOf(QuestionDao::class.java)) { _, method, args ->
             val a = args.orEmpty()
             when (method.name) {
-                "solveSessionOnce" -> rows[a[0]]
                 "questionExists" -> a[0] in notebook
                 "insertSolveSession" -> {
                     check(!failWrite) { "simulated storage failure" }
@@ -33,13 +32,13 @@ class HistoryWriteQueueTest {
         val store = Store(); val queue = HistoryWriteQueue()
         val first = queue.enqueue(row("old"), true)
         store.failWrite = true
-        try { persistHistoryWrite(store.dao,first.row(),queue.canCreate(first),0); fail() }
+        try { persistHistoryWrite(store.dao,first.row(),queue.canCreate(first),0,null); fail() }
         catch (_: IllegalStateException) { queue.fail(first) }
         assertEquals(1, queue.failedTickets().size)
         val latest = queue.enqueue(row("new"), false)
         assertTrue(queue.canCreate(latest)); assertFalse(queue.isCurrent(first))
         store.failWrite = false
-        persistHistoryWrite(store.dao,latest.row(),queue.canCreate(latest),0); queue.complete(latest)
+        persistHistoryWrite(store.dao,latest.row(),queue.canCreate(latest),0,null); queue.complete(latest)
         assertEquals(1, store.rows.size); assertEquals("new", store.rows.getValue(id).answer)
         assertEquals(10000L, store.rows.getValue(id).createdAt); assertTrue(queue.failedTickets().isEmpty())
     }
@@ -49,14 +48,14 @@ class HistoryWriteQueueTest {
         assertEquals(listOf(newest),q.failedTickets())
     }
     @Test fun deletedUpdateIsNeverRecreated() = runBlocking {
-        val s=Store(); persistHistoryWrite(s.dao,row(),false,0); assertTrue(s.rows.isEmpty())
+        val s=Store(); persistHistoryWrite(s.dao,row(),false,0,null); assertTrue(s.rows.isEmpty())
     }
     @Test fun expiredFailedInitialSaveIsNotRecreated() = runBlocking {
-        val s=Store(); persistHistoryWrite(s.dao,row(),true,10001); assertTrue(s.rows.isEmpty())
+        val s=Store(); persistHistoryWrite(s.dao,row(),true,10001,null); assertTrue(s.rows.isEmpty())
     }
     @Test fun retryUpdatesExistingRecordAndLinksOnlyCanonicalNotebookId() = runBlocking {
         val s=Store(); s.rows[id]=row("old"); s.notebook+=id
-        persistHistoryWrite(s.dao,row("new"),true,0)
+        persistHistoryWrite(s.dao,row("new"),true,0,s.rows.getValue(id).createdAt)
         assertEquals(1,s.rows.size); assertEquals("new",s.rows.getValue(id).answer)
         assertEquals(id,s.rows.getValue(id).savedQuestionId); assertEquals(10000L,s.rows.getValue(id).createdAt)
     }

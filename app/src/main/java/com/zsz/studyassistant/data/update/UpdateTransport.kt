@@ -61,9 +61,9 @@ object UpdateTransport {
                     Regex("${Regex.escape(releasePath)}/assets/[1-9][0-9]*").matches(uri.path)
             }
             "raw.githubusercontent.com" -> value == AppNoticeStore.URL || value == UpdateChecker.COMPAT_HINTS_URL
-            "github.com" -> uri.query == null &&
+            "github.com" -> value == UpdateChecker.MAIN_LATEST_MANIFEST || (uri.query == null &&
                 Regex("/${Regex.escape(repo)}/releases/download/[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*")
-                    .matches(uri.path)
+                    .matches(uri.path))
             else -> false
         }
     }.getOrDefault(false)

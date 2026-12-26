@@ -110,7 +110,7 @@ internal class PendingSaveRepository(private val db: AppDatabase, private val st
             val payload = SavePayload.history(row.copy(createdAt = QuestionIdentity.earliest(before?.createdAt ?: 0, row.createdAt)))
             pending = PendingSave(SaveTarget.HISTORY, payload, before?.let { PendingSaveCodec.fingerprint(SavePayload.history(it)) })
             store.write(pending!!)
-            persistHistoryWrite(dao, payload.historyRow(null), allowCreate, cutoff)
+            persistHistoryWrite(dao, payload.historyRow(null), allowCreate, cutoff, before?.createdAt)
         } } catch (e: Exception) {
             if (pending == null) store.write(PendingSave(SaveTarget.HISTORY, SavePayload.history(row),
                 if (allowCreate) null else "unavailable"))
@@ -154,7 +154,7 @@ internal class PendingSaveRepository(private val db: AppDatabase, private val st
                         val actual = row?.let { PendingSaveCodec.fingerprint(SavePayload.history(it)) }
                         if (actual == PendingSaveCodec.fingerprint(entry.payload)) return@withWriteTransaction true
                         if (actual != entry.expected) return@withWriteTransaction false
-                        persistHistoryWrite(dao, entry.payload.historyRow(null), entry.expected == null, cutoff)
+                        persistHistoryWrite(dao, entry.payload.historyRow(null), entry.expected == null, cutoff, row?.createdAt)
                     }
                 }
                 true

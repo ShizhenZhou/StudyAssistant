@@ -64,6 +64,13 @@ AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSd
 ## Version history
 
 
+### v0.7.9.2
+
+- 💾 Fixed a problem that could prevent long chats with images from reopening. Data maintenance continues with other problems and shows how many entries it could not repair.
+- ⬆️ When the GitHub API is rate-limited, read the main stable update manifest directly. Successful background checks now update the last-checked time.
+- 💬 Write the next question and select images while AI is thinking or generating, then send when it finishes. Similar-question drafts survive screen recreation.
+- 📌 `versionCode` **168**.
+
 ### v0.7.9.1
 
 - ⌨️ Moved the formula keyboard to Input format. It keeps the math symbols and LaTeX templates and adds all 24 Greek letters in uppercase and lowercase, in alphabetical order.

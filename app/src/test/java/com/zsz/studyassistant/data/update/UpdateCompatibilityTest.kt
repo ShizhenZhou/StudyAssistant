@@ -12,11 +12,13 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 class UpdateCompatibilityTest {
-    @Test fun mainLatestRecoversAfterPaginatedReleaseListFailureUnlessRateLimited() = runBlocking {
+    @Test fun mainLatestRecoversAfterPaginatedReleaseListFailureAndRateLimit() = runBlocking {
         val releaseNotes = JsonPrimitive(inline())
         val latest = """{"tag_name":"${release.tagName}","body":$releaseNotes,"assets":[
             {"name":"${release.assetName}","size":${release.assetSize},"browser_download_url":"${release.assetUrl}"}]}"""
         val firstPage = List(100) { "{}" }.joinToString(",", "[", "]")
+        val direct = manifest().replace("fixture.apk", "SA-0.6.8-20261225132720.apk").dropLast(1) +
+            """, "channel":"stable", "mandatory":true}"""
         for ((status, headers) in listOf(503 to emptyMap(), 403 to mapOf("X-RateLimit-Remaining" to "0"),
             429 to emptyMap())) {
             var page = 0
@@ -26,6 +28,10 @@ class UpdateCompatibilityTest {
                     "releases/latest" -> {
                         assertEquals("A shared REST rate limit must suppress /latest", 503, status)
                         200 to latest
+                    }
+                    "latest/download/update-manifest.json" -> {
+                        assertTrue(status == 403 || status == 429)
+                        200 to direct
                     }
                     else -> error("Unexpected endpoint: $endpoint")
                 }
@@ -37,8 +43,29 @@ class UpdateCompatibilityTest {
                 assertFalse(result!!.historyComplete)
                 assertTrue(result.metadataTrusted)
             } else {
-                assertNull(result)
+                assertEquals(release.tagName, result?.stable?.tagName)
+                assertEquals(78L, result?.stable?.versionCode)
+                assertEquals("SA-0.6.8-20261225132720.apk", result?.stable?.assetName)
+                assertFalse(result!!.historyComplete)
+                assertFalse(result.metadataTrusted)
+                assertFalse(result.stable!!.mandatory)
+                assertTrue(result.stable.deltas.isEmpty())
             }
+        }
+    }
+
+    @Test fun mainDirectLatestRejectsBetaOrMismatchedAsset() = runBlocking {
+        val direct = manifest().replace("fixture.apk", "SA-0.6.8-20261225132720.apk")
+        for (text in listOf(direct.dropLast(1) + """, "channel":"beta"}""",
+            direct.replace("SA-0.6.8-", "SA-0.7.9-").dropLast(1) + """, "channel":"stable"}""")) {
+            val result = fetchReleaseFixture(distribution = "main") { endpoint ->
+                when (endpoint) {
+                    "releases" -> 429 to ""
+                    "latest/download/update-manifest.json" -> 200 to text
+                    else -> error("Unexpected endpoint: $endpoint")
+                }
+            }
+            assertNull(result)
         }
     }
 

@@ -69,8 +69,9 @@ internal fun ConversationInputBar(
     images: List<ByteArray>,
     onRemoveImage: (ByteArray) -> Unit,
     onPickImages: () -> Unit,
+    canPickImages: Boolean,
     onSend: () -> Unit,
-    busy: Boolean,
+    sendBlocked: Boolean,
     hint: String,
     sendLabel: String,
     imageDesc: String,
@@ -160,7 +161,7 @@ internal fun ConversationInputBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 图库选图（最多 3 张，附在消息里）
-            val galleryEnabled = !busy && canChangeImages && images.size < 3
+            val galleryEnabled = canPickImages && canChangeImages && images.size < 3
             Surface(
                 onClick = onPickImages,
                 enabled = galleryEnabled,
@@ -192,7 +193,7 @@ internal fun ConversationInputBar(
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = onSend,
-                enabled = (value.isNotBlank() || images.isNotEmpty() || hasDocuments) && !busy,
+                enabled = (value.isNotBlank() || images.isNotEmpty() || hasDocuments) && !sendBlocked,
                 shape = RoundedCornerShape(22.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
             ) { Text(sendLabel, fontSize = BTN_LABEL) }

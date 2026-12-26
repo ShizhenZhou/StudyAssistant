@@ -159,6 +159,7 @@ fun SolveScreen(
     val selectedImages = attachments.mapNotNull { loaded[it] }
     val pickingImages = draft.importingImages || selectedImages.size != attachments.size
     val importingAttachments = vm.preparingInputImages || pickingImages || draft.importingDocuments || !draft.editable
+    val canPickImages = inputEnabled && !importingAttachments && !vm.editMessageImagesLocked && attachments.size < 3
     LaunchedEffect(draft, attachments) {
         loaded.keys.toList().filterNot { it in attachments }.forEach { loaded.remove(it) }
         val missing = attachments.filterNot(loaded::containsKey)
@@ -203,9 +204,14 @@ fun SolveScreen(
         }
     }
     fun pickImages() {
-        if (!inputEnabled || vm.busy || importingAttachments || vm.editMessageImagesLocked || draft.attachments.size >= 3) return
+        if (!canPickImages || draft.awaitingPicker) return
         draft.awaitingPicker = true
-        imagePicker.launch(imagePickRequest(maxItems = 3))
+        try {
+            imagePicker.launch(imagePickRequest(maxItems = 3))
+        } catch (_: Exception) {
+            draft.awaitingPicker = false
+            feedback.show(s["camera.errRead"])
+        }
     }
 
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -974,7 +980,7 @@ fun SolveScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            TextButton(enabled = !vm.dataBusy && !importingAttachments && attachments.size < 3, onClick = ::pickImages) {
+                            TextButton(enabled = canPickImages, onClick = ::pickImages) {
                                 AppIconLabel(s["ask.addImage"])
                             }
                             Button(
@@ -984,7 +990,7 @@ fun SolveScreen(
                                         format = draft.requestFormat(), ocrCorrections = draft.imageCorrections(),
                                         onSubmitted = ::finishSubmittedMessage)
                                 },
-                                enabled = !vm.dataBusy && !importingAttachments &&
+                                enabled = !vm.busy && !vm.dataBusy && !importingAttachments &&
                                     (draft.text.isNotBlank() || selectedImages.isNotEmpty() || draft.documents.isNotEmpty()),
                                 modifier = Modifier.height(52.dp)
                             ) { Text(s["solve.send"]) }
@@ -1220,6 +1226,7 @@ fun SolveScreen(
                     images = selectedImages,
                     onRemoveImage = { bytes -> if (inputEnabled) draft.attachments = attachments.filterNot { loaded[it] === bytes } },
                     onPickImages = ::pickImages,
+                    canPickImages = canPickImages,
                     onSend = {
                         val requestImages = draft.attachments.mapNotNull(draft.images::get)
                         vm.sendFollowUp(draft.text.trim(), requestImages, draft.quote?.text, draft.quote?.anchor,
@@ -1227,7 +1234,7 @@ fun SolveScreen(
                                 format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat,
                                 ocrCorrections = draft.imageCorrections(), onSubmitted = ::finishSubmittedMessage)
                     },
-                    busy = vm.busy || vm.dataBusy || importingAttachments,
+                    sendBlocked = vm.busy || vm.dataBusy || importingAttachments,
                     hint = s["solve.followUpHint"],
                     sendLabel = s["solve.send"],
                     imageDesc = s["solve.imageDesc"],
