@@ -1,5 +1,5 @@
 v0.7.9.3
-· 💬 Reduced spacing above the chat and around the composer. Status labels and the bold Regenerate button are protected from text selection.
+· 💬 Reduced spacing above the chat and around the composer. Status labels and the Regenerate button are protected from text selection.
 · ⬇️ After a follow-up, automatic scrolling stops at the top of its question bubble. You can still scroll manually.
 
 v0.7.9.2

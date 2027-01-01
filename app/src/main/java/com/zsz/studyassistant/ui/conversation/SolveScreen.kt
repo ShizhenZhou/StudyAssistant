@@ -651,8 +651,7 @@ fun SolveScreen(
                                 modifier = actionModifier
                             ) {
                                 Text(if (continueAnswer) "▶ " + s["solve.continueGen"] else s["solve.regen"],
-                                    fontSize = BTN_LABEL_SOLVE,
-                                    fontWeight = if (continueAnswer) null else androidx.compose.ui.text.font.FontWeight.Bold)
+                                    fontSize = BTN_LABEL_SOLVE)
                             }
                         }
                         // ★ 2026-10-13（用户要求）：「📚 存错题本」与「📁 分类」是同一个位置的两种状态，

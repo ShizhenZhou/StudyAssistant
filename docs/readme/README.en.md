@@ -66,7 +66,7 @@ AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSd
 
 ### v0.7.9.3
 
-- 💬 Reduced spacing above the chat and around the composer. Status labels and the bold Regenerate button are protected from text selection.
+- 💬 Reduced spacing above the chat and around the composer. Status labels and the Regenerate button are protected from text selection.
 - ⬇️ After a follow-up, automatic scrolling stops at the top of its question bubble. You can still scroll manually.
 - 📌 `versionCode` **169**.
 
