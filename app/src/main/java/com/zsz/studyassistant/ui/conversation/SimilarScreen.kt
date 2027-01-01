@@ -90,6 +90,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
     // 「查看答案」时只关闭跟随、不动画面；「收起答案」时回顶
     var noFollowTick by remember { mutableIntStateOf(0) }
     var scrollBottomTick by remember { mutableIntStateOf(0) }
+    var followQuestionTick by remember { mutableIntStateOf(0) }
     var atTop by remember { mutableStateOf(true) }
     // 会话内容是否超过一屏：没超过就不显示 ↑/↓ 按钮
     var scrollable by remember { mutableStateOf(false) }
@@ -122,17 +123,17 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
             }
             if (qBase != null) {
                 val interrupted = vm.similarInterrupted && !vm.similarBusy
-                val content = if (interrupted) listOfNotNull(qBase.takeIf { it.isNotBlank() }, vm.similarInterruptionMessage)
-                    .joinToString("\n\n") else qBase
                 val action = if (vm.similarCanSave) s["solve.continue"] else s["similar.newQuestion"]
-                add(ChatMsg("assistant", content, continuationLabel = action.takeIf { interrupted }))
+                add(ChatMsg("assistant", qText.orEmpty(), continuationLabel = action.takeIf { interrupted },
+                    statusText = if (interrupted) vm.similarInterruptionMessage else qBase.takeIf { qText == null }))
             }
             addAll(followupBubbles)
             failedPartial?.let { add(ChatMsg("assistant", it)) }
             // 追问中：把流式回复作为最后一条实时气泡；首字未到时显示「思考中…」
             if (vm.similarQuestion != null && vm.similarStreamingText != null) {
                 val live = vm.similarStreamingText!!
-                add(ChatMsg("assistant", if (live.isEmpty()) s["solve.thinking"] else live + "\n\n▍"))
+                add(ChatMsg("assistant", if (live.isEmpty()) "" else live + "\n\n▍",
+                    statusText = s["solve.thinking"].takeIf { live.isEmpty() }))
             }
             if (revealed && vm.similarAnswer != null) add(ChatMsg("assistant", s.format("similar.answerPrefix", "body" to vm.similarAnswer!!)))
         }
@@ -221,6 +222,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
                         messages = messages,
                         scrollTopSignal = scrollTopTick,
                         scrollBottomSignal = scrollBottomTick,
+                        followQuestionSignal = followQuestionTick,
                         resetScrollSignal = resetScrollTick,
                         noFollowSignal = noFollowTick,
                         onAtTopChange = { atTop = it },
@@ -349,7 +351,7 @@ fun SimilarScreen(nav: NavHostController, vm: MainViewModel) {
                                 keyboard?.hide()
                                 if (input.text == text) input.text = ""
                                 input.images = input.images.filterNot { it in images }
-                                scrollBottomTick++
+                                followQuestionTick++
                             }, onFailure = { feedback.show(it) })
                         }
                     },

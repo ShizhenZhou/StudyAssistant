@@ -64,6 +64,12 @@ AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSd
 ## Version history
 
 
+### v0.7.9.3
+
+- 💬 Reduced spacing above the chat and around the composer. Status labels and the bold Regenerate button are protected from text selection.
+- ⬇️ After a follow-up, automatic scrolling stops at the top of its question bubble. You can still scroll manually.
+- 📌 `versionCode` **169**.
+
 ### v0.7.9.2
 
 - 💾 Fixed a problem that could prevent long chats with images from reopening. Data maintenance continues with other problems and shows how many entries it could not repair.
@@ -1131,4 +1137,4 @@ Features use network, camera, notifications, review alarms/boot recovery, backgr
 
 ## License
 
-[MIT License](../../LICENSE) · Copyright © 2026 ShizhenZhou
+[MIT License](../../LICENSE) · Copyright © 2026–2027 ShizhenZhou

@@ -95,7 +95,7 @@ internal fun ConversationInputBar(
     val scheme = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().background(scheme.surfaceContainerLow)) {
         HorizontalDivider(color = scheme.outlineVariant)
-        generationStatus?.let { ConversationGenerationStatus(it) }
+        generationStatus?.let { ConversationGenerationStatus(it, compact = tools != null) }
         header()
         quotedText?.let { quote ->
             QuotedTextPreview(quote, onRemoveQuote)
@@ -157,7 +157,8 @@ internal fun ConversationInputBar(
         attachments()
         if (tools != null) tools() else FormulaBar(onInsert = { onValueChange(value + it) })
         Row(
-            Modifier.fillMaxWidth().padding(12.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp,
+                top = if (tools != null) 4.dp else 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 图库选图（最多 3 张，附在消息里）
@@ -202,9 +203,10 @@ internal fun ConversationInputBar(
 }
 
 @Composable
-internal fun ConversationGenerationStatus(text: String) {
+internal fun ConversationGenerationStatus(text: String, compact: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp,
+        top = 6.dp, bottom = if (compact) 1.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(6.dp).background(scheme.primary, CircleShape))
         Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },

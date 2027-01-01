@@ -40,7 +40,8 @@ data class ChatMsg(val role: String, val content: String, val images: List<Strin
     val renderMarkdown: Boolean = role == "assistant",
     val inputFormat: InputFormat? = null,
     val quoteInputFormat: InputFormat? = null,
-    @kotlinx.serialization.Transient val continuationLabel: String? = null) {
+    @kotlinx.serialization.Transient val continuationLabel: String? = null,
+    @kotlinx.serialization.Transient val statusText: String? = null) {
     internal fun sourceText(scope: String): String? = when (scope) {
         "body" -> content
         "thinking" -> thinking
@@ -76,6 +77,8 @@ fun ConversationWebView(
     scrollTopSignal: Int = 0,
     /** 每次自增 = 请求「滚动到底部」（在顶部时按钮变为 ↓） */
     scrollBottomSignal: Int = 0,
+    followQuestionSignal: Int = 0,
+    compactTop: Boolean = false,
     returnQuoteSignal: Int = 0,
     clearQuoteHighlightSignal: Int = 0,
     onQuoteReturnAvailable: (Boolean) -> Unit = {},
@@ -149,6 +152,8 @@ fun ConversationWebView(
         } else messages
     }
     val currentMessages by rememberUpdatedState(renderedMessages)
+    val currentFollowQuestionSignal by rememberUpdatedState(followQuestionSignal)
+    val currentCompactTop by rememberUpdatedState(compactTop)
     val currentOnContinue by rememberUpdatedState(onContinue)
     val currentOnRegenerateLastAnswer by rememberUpdatedState(onRegenerateLastAnswer)
     val currentOnLongPress by rememberUpdatedState(onLongPressMessage)
@@ -497,7 +502,8 @@ fun ConversationWebView(
                             loaded = true
                             payload.reset()
                             payload.javascript(currentMessages, selectionJson(), thinkLabelsJson(),
-                                currentDark, currentScale, currentThinkPref, currentColors)?.let { view?.evaluateJavascript(it, null) }
+                                currentDark, currentScale, currentThinkPref, currentColors,
+                                currentFollowQuestionSignal, currentCompactTop)?.let { view?.evaluateJavascript(it, null) }
                         }
                     }
                     loadUrl(CONVERSATION_ASSET_URL)
@@ -517,7 +523,8 @@ fun ConversationWebView(
                 v.findPdfLabel = s["pdfSource.find"]
                 if (loaded) {
                     payload.javascript(currentMessages, selectionJson(), thinkLabelsJson(),
-                        currentDark, currentScale, currentThinkPref, currentColors)?.let { v.evaluateJavascript(it, null) }
+                        currentDark, currentScale, currentThinkPref, currentColors,
+                        currentFollowQuestionSignal, currentCompactTop)?.let { v.evaluateJavascript(it, null) }
                 }
                 }
             },
@@ -575,18 +582,23 @@ internal class ConversationPayload(private val images: ConversationImageStore? =
     private var previous: List<ChatMsg> = emptyList()
     private var options: String? = null
     private var revision = 0L
+    private var handledFollowSignal = 0
     fun reset() { previous = emptyList(); options = null; images?.clear() }
     fun javascript(messages: List<ChatMsg>, selection: String, labels: String,
-                   dark: Boolean, scale: Float, thinkPref: String, colors: String): String? {
+                   dark: Boolean, scale: Float, thinkPref: String, colors: String,
+                   followQuestionSignal: Int = 0, compactTop: Boolean = false): String? {
         var prefix = 0
         while (prefix < previous.size && prefix < messages.size && previous[prefix] == messages[prefix]) prefix++
-        val args = "$selection, $labels, $dark, $scale, ${JSONObject.quote(thinkPref)}, $colors"
-        if (prefix == previous.size && prefix == messages.size && options == args) return null
+        val args = "$selection, $labels, $dark, $scale, ${JSONObject.quote(thinkPref)}, $colors, $compactTop"
+        val questionIndex = if (followQuestionSignal > 0 && followQuestionSignal != handledFollowSignal)
+            messages.indexOfLast { it.role == "user" } else -1
+        if (prefix == previous.size && prefix == messages.size && options == args && questionIndex < 0) return null
         val changed = (images?.messages(messages) ?: messages).drop(prefix)
         val tail = buildMessagesJson(changed, List(changed.size) { (++revision).toString() })
         previous = messages.toList()
         options = args
-        return "patchMessages($prefix, $tail, $args);"
+        if (questionIndex >= 0) handledFollowSignal = followQuestionSignal
+        return "patchMessages($prefix, $tail, $args, $questionIndex);"
     }
 }
 
@@ -644,6 +656,7 @@ internal fun buildMessagesJson(messages: List<ChatMsg>, revisions: List<String>?
         put(JSONObject().put("role", m.role).put("content", m.content).put("images", JSONArray(m.images))
             .put("renderMarkdown", m.renderMarkdown)
             .put("continuationLabel", m.continuationLabel)
+            .put("statusText", m.statusText)
             .put("inputFormat", m.inputFormat?.toRenderJson(m.content.length))
             .put("quoteInputFormat", m.quoteInputFormat?.toRenderJson(m.quotedText.orEmpty().length))
             .put("showImagesInline", m.showImagesInline)

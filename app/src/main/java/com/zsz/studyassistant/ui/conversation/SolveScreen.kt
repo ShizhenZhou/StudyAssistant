@@ -242,6 +242,7 @@ fun SolveScreen(
     // 一键回到顶部 / 滚到底部：每次自增向 WebView 发一次信号
     var scrollTopTick by remember { mutableIntStateOf(0) }
     var scrollBottomTick by remember { mutableIntStateOf(0) }
+    var followQuestionTick by remember { mutableIntStateOf(0) }
     fun finishSubmittedMessage() {
         closeComposer()
         scrollBottomTick++
@@ -361,7 +362,8 @@ fun SolveScreen(
             // 空内容也显示中断状态和继续生成入口。
             vm.streamInterrupted -> mapped + ChatMsg(
                 role = "assistant",
-                content = live.ifEmpty { s["solve.generationInterrupted"] },
+                content = live,
+                statusText = s["solve.generationInterrupted"].takeIf { live.isEmpty() },
                 continuationLabel = s[if (vm.retryAiRequest) "solve.retryRequest" else "solve.continue"],
                 images = emptyList(),
                 thinking = if (vm.thinkingEnabled) vm.thinkingText else null,
@@ -369,7 +371,8 @@ fun SolveScreen(
                 thinkingDone = vm.thinkingDone
             )
             live.isEmpty() -> mapped + ChatMsg(role = "assistant",
-                content = s[vm.toolProgress ?: if (vm.thinkingText.isNullOrEmpty()) "solve.waitingResponse" else "solve.thinking"],
+                content = "",
+                statusText = s[vm.toolProgress ?: if (vm.thinkingText.isNullOrEmpty()) "solve.waitingResponse" else "solve.thinking"],
                 images = emptyList(), thinking = if (vm.thinkingEnabled) vm.thinkingText else null,
                 thinkingOpen = true, thinkingDone = vm.thinkingDone)
             // 流式全程 thinkingOpen=true：思考结束不再自动收起（否则"正文一出思考块就被吞"）
@@ -646,7 +649,11 @@ fun SolveScreen(
                                     vm.streamInterrupted || vm.streamingText != null,
                                 contentPadding = smallPad,
                                 modifier = actionModifier
-                            ) { Text(if (continueAnswer) "▶ " + s["solve.continueGen"] else s["solve.regen"], fontSize = BTN_LABEL_SOLVE) }
+                            ) {
+                                Text(if (continueAnswer) "▶ " + s["solve.continueGen"] else s["solve.regen"],
+                                    fontSize = BTN_LABEL_SOLVE,
+                                    fontWeight = if (continueAnswer) null else androidx.compose.ui.text.font.FontWeight.Bold)
+                            }
                         }
                         // ★ 2026-10-13（用户要求）：「📚 存错题本」与「📁 分类」是同一个位置的两种状态，
                         //   **占位必须完全一致** —— 所以两者共用同一份宽度：都按「📁 + 空格 + 5 个汉字」的实测宽，
@@ -1067,6 +1074,8 @@ fun SolveScreen(
                             }
                         },
                         scrollBottomSignal = scrollBottomTick,
+                        followQuestionSignal = followQuestionTick,
+                        compactTop = true,
                         returnQuoteSignal = returnQuoteTick,
                         clearQuoteHighlightSignal = clearQuoteHighlightTick,
                         onQuoteReturnAvailable = { quoteReturnAvailable = it },
@@ -1232,7 +1241,10 @@ fun SolveScreen(
                         vm.sendFollowUp(draft.text.trim(), requestImages, draft.quote?.text, draft.quote?.anchor,
                                 documents = draft.documents, excludedDocumentHashes = draft.excludedDocumentHashes,
                                 format = draft.requestFormat(), quoteFormat = draft.quote?.inputFormat,
-                                ocrCorrections = draft.imageCorrections(), onSubmitted = ::finishSubmittedMessage)
+                                ocrCorrections = draft.imageCorrections(), onSubmitted = {
+                                    closeComposer()
+                                    followQuestionTick++
+                                })
                     },
                     sendBlocked = vm.busy || vm.dataBusy || importingAttachments,
                     hint = s["solve.followUpHint"],

@@ -24,7 +24,9 @@
   html,body{margin:0;padding:0;background:transparent;color:var(--fg);}
   /* --k = 界面字号档位（C14）：原生侧按"设置 → 应用主题 → 字号"注入，1 = 标准；只缩放文字，不缩放图片 */
   body{padding:10px 8px;font-size:calc(16px * var(--k));line-height:1.6;font-family:-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;overflow-x:hidden;}
+  body.compact-top{padding-top:3px;}
   .bubble{max-width:92%;padding:10px 12px;border-radius:14px;margin:8px 0;font-size:calc(15px * var(--k));line-height:1.6;}
+  body.compact-top #out > .bubble:first-child{margin-top:3px;}
   .bubble.assistant{background:var(--bubble-ai);align-self:flex-start;border:1px solid var(--msg-border);border-bottom-left-radius:6px;}
   .bubble.user{background:var(--bubble-user);align-self:flex-end;border:1px solid var(--msg-border);border-bottom-right-radius:6px;}
   .bubble.user.input-aligned{width:92%;max-width:32rem;box-sizing:border-box;}
@@ -34,7 +36,8 @@
   .literal-input.align-justify{text-align:justify;}
   .answer-actions{display:flex;justify-content:flex-end;margin:-6px -6px 2px 0;}
   .regenerate-answer{min-width:0;min-height:44px;padding:4px 8px;border:0;border-radius:8px;background:transparent;
-    color:var(--action);font:inherit;font-size:calc(13px * var(--k));overflow-wrap:anywhere;cursor:pointer;}
+    color:var(--action);font:inherit;font-size:calc(13px * var(--k));font-weight:700;overflow-wrap:anywhere;cursor:pointer;}
+  .message-status,.regenerate-answer{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
   .regenerate-answer:active{background:var(--menu-bg);}
   .answer-actions:empty,body.selmode .answer-actions{display:none;}
   .message-actions-menu{position:fixed;z-index:5;display:flex;padding:2px 4px;max-width:calc(100vw - 16px);
@@ -255,6 +258,7 @@ function openImg(el, message){
 // following：用户上滑看前文时暂停，回到底部自动恢复
 // touching ：用触摸事件判断「是用户在滚」，避免把程序滚动误判成用户滚动
 var following = false;   // 打开会话时**默认停在顶部**、不自动跟随；提问后才开始跟随
+var followQuestion = null;
 var touching = false;
 // ★ 用户**显式**按过「↓ 到底部」→ 他要一直跟到底部；
 //   此时思考结束的"自动跳到思考结尾/答案开头"必须让路，否则跟随被抢走、
@@ -263,6 +267,12 @@ var userForcedFollow = false;
 var lastMax = 0, lastTs = 0, growthV = 0;   // growthV：内容增长速度（px/s，EMA 平滑）
 
 function bottomY(){ return Math.max(0, document.body.scrollHeight - window.innerHeight); }
+function followTargetY(){
+  if(!followQuestion) return bottomY();
+  if(!followQuestion.isConnected){ following = false; return window.scrollY; }
+  var questionTop = followQuestion.getBoundingClientRect().top + window.scrollY;
+  return Math.max(0, Math.min(bottomY(), Math.floor(questionTop)));
+}
 var scrollTopAnim = null;
 /** 供原生「↑ 回到顶部」按钮调用：快速向上滚动（缓出动画，约 0.25~0.6s），并暂停跟随 */
 window.dshScrollToTop = function(){
@@ -285,6 +295,7 @@ window.dshScrollToTop = function(){
 /** 供原生「↓ 到底部」按钮调用：快速向下滚动（同样的缓出节奏） */
 window.dshScrollToBottom = function(){
   if(window.dshClearQuoteJump) window.dshClearQuoteJump();
+  followQuestion = null;
   following = true;
   userForcedFollow = true;   // 显式要求跟随：思考结束的自动跳转要给这条让路（见 renderMessages）
   if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
@@ -308,6 +319,7 @@ var lastScrollable = null;   // 是否可滚动（内容超过一屏）
 window.dshScrollReset = function(){
   if(window.dshClearQuoteReturn) window.dshClearQuoteReturn();
   if(window.dshClearQuoteJump) window.dshClearQuoteJump();
+  followQuestion = null;
   following = false; touching = false; userForcedFollow = false;
   if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
   try{ window.scrollTo(0, 0); }catch(e){}
@@ -553,7 +565,7 @@ document.addEventListener('touchstart', function(e){
   var el = e.target, bubble = (el && el.closest) ? el.closest('.bubble') : null;
   if(lpTimer){ clearTimeout(lpTimer); lpTimer = null; }
   if(!bubble || selectionMode || e.touches.length !== 1) return;
-  if(el.closest('.thinkhead,.thinkfold,.continue,.regenerate-answer,summary,.pick')) return;
+  if(el.closest('.thinkhead,.thinkfold,.continue,.message-status,.regenerate-answer,summary,.pick')) return;
   var point = e.touches[0];
   if(hitsMessageText(point.clientX, point.clientY, bubble)) return;
   var selectedText = window.getSelection();
@@ -611,7 +623,7 @@ function requestFollowTick(){
 }
 function followTick(ts){
   followFrame = null;
-  var max = bottomY();
+  var max = followTargetY();
   var dtms = 16;   // 首帧兜底，避免 NaN
   // 估算内容增长速度（指数平滑，抑制突发抖动）
   if(lastTs){
@@ -642,12 +654,13 @@ document.addEventListener('visibilitychange', function(){
 requestFollowTick();
 document.addEventListener('touchstart', function(){
   touching = true;
+  if(followQuestion) following = false;
   if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
 }, {passive:true});
 document.addEventListener('touchend', function(){
   setTimeout(function(){
     touching = false;
-    following = (window.scrollY + window.innerHeight) >= (document.body.scrollHeight - 48);
+    following = !followQuestion && (window.scrollY + window.innerHeight) >= (document.body.scrollHeight - 48);
     // 用户自己滑离了底部 → 撤销"显式跟随"（下次思考结束的自动跳转又可以生效）
     if(!following) userForcedFollow = false;
     requestFollowTick();
@@ -658,9 +671,6 @@ document.addEventListener('touchend', function(){
 // （此前每次刷新都 innerHTML 重置整段对话 → 所有公式重新 KaTeX 渲染，长答案会明显卡顿）
 var renderedKeys = [];
 var renderedSelKey = '';
-// ★ 此前 lastCount 从未声明/赋值 → 读到未声明变量直接抛 ReferenceError，
-//   导致 renderMessages 末尾的「恢复跟随」与 onHeightChange 全成了死代码（自动跟随一直失效）
-var lastCount = 0;
 var pendingJumpIdx = null;   // 思考刚结束：待跳转到「思考结尾 / 答案开头」的气泡下标
 window.thinkUserOpen = {};   // 用户手动展开过
 window.thinkUserClosed = {}; // 用户手动收起过（优先级最高，压过原生的 thinkingOpen）
@@ -676,7 +686,7 @@ function msgKey(m){
   // ★ 思考流必须进 key：否则思考增长时 content 不变 → key 不变 → 增量渲染跳过该气泡 → 思考块整段不刷新
   return (m.messageKey||'') + '|' + JSON.stringify(m.quoteAnchor||null) + '|' + m.role + '|' + (m.content||'') + '|' + (m.quotedText||'') + '|' + imgs + '|' + imageKey
        + '|' + JSON.stringify(m.documents||[]) + '|' + JSON.stringify(m.sources||[]) + '|' + (m.sourcesLabel||'') + '|' + (m.thinking||'') + '|' + (m.thinkingOpen?1:0) + '|' + (m.thinkingDone?1:0)
-       + '|' + (m.regenerateLabel||'') + '|' + m.renderMarkdown + '|' + JSON.stringify(m.inputFormat||null)
+       + '|' + (m.regenerateLabel||'') + '|' + (m.statusText||'') + '|' + m.renderMarkdown + '|' + JSON.stringify(m.inputFormat||null)
        + '|' + JSON.stringify(m.quoteInputFormat||null) + '|' + (m.continuationLabel||'');
 }
 // Reconcile against a fresh parse, rather than guessing where a streamed Markdown block is final.
@@ -774,6 +784,7 @@ function bubbleHtml(m, idx){
   var bodyClass = markdown ? 'message-text' : 'message-text literal-input'+alignmentClass;
   // 内容为空（例如只有原图的题目气泡）时不渲染正文，避免多出一个空行
   var body = text.length ? '<div class="'+bodyClass+'">'+(markdown ? renderMath(text) : literalInputHtml(text,m.inputFormat))+'</div>' : '';
+  if(m.statusText) body += '<div class="message-status">' + esc(m.statusText) + '</div>';
   if(m.role === 'user' && m.quotedText){
     var quoteFormat = m.quoteInputFormat;
     var quoteClass = quoteFormat ? ' literal-input'+inputAlignmentClass(quoteFormat) : '';
@@ -886,6 +897,9 @@ function regenerateAnswer(e, button){
     Android.regenerateAnswer(button.getAttribute('data-message-key'));
   }
 }
+document.addEventListener('contextmenu', function(e){
+  if(e.target.closest?.('.message-status,.regenerate-answer,.thinkhead,.thinkfold')) e.preventDefault();
+});
 // ── 思考块折叠（JS 自管 + document 级委托） ──────────────────────────────
 // 为什么不能用 <details> / 节点级 onclick：
 //   流式生成时实时气泡的 msgKey 每 ~180ms 就变 → 节点被 removeChild + insertAdjacentHTML 换掉；
@@ -1017,10 +1031,10 @@ document.addEventListener('click', function(e){
 // dark（可选）：是否深色主题，由原生注入 → 给 body 加 .dark，CSS 变量随之切换（见文件顶部变量表）
 // scale（可选）：界面字号档位（C14），1 = 标准；只缩放文字
 // thinkPref（可选）：思考区展开/折叠的**全局记忆** —— 'open' / 'closed' / 'auto'（原生存在 SharedPreferences 里）
-function patchMessages(prefix, tail, sel, labels, dark, scale, thinkPref, colors){
+function patchMessages(prefix, tail, sel, labels, dark, scale, thinkPref, colors, compactTop, followQuestionIndex){
   // Native owns the full list. It sends the unchanged prefix length plus replacement tail.
   renderedKeys = renderedKeys.slice(0, prefix);
-  renderMessages(messageSources.slice(0, prefix).concat(tail), sel, labels, dark, scale, thinkPref, colors);
+  renderMessages(messageSources.slice(0, prefix).concat(tail), sel, labels, dark, scale, thinkPref, colors, compactTop, followQuestionIndex);
 }
 var conversationColorProperties = {assistant:'--bubble-ai',user:'--bubble-user',quote:'--quote-bg',quoteAccent:'--quote-accent',
   text:'--fg',secondaryText:'--secondary-fg',action:'--action',menu:'--menu-bg',border:'--msg-border',selectedText:'--on-action'};
@@ -1035,11 +1049,12 @@ function applyConversationColors(colors){
     else document.body.style.removeProperty(property);
   });
 }
-function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors){
+function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compactTop, followQuestionIndex){
   hideMessageActions();
   var previousSources = messageSources;
   messageSources = arr;
   if(dark !== undefined) document.body.classList.toggle('dark', !!dark);
+  if(compactTop !== undefined) document.body.classList.toggle('compact-top', compactTop);
   applyConversationColors(colors);
   if(scale !== undefined && scale !== null) document.documentElement.style.setProperty('--k', String(scale));
   // 全局展开/折叠偏好变化 → 清掉增量渲染缓存，强制整段按新状态重建（否则已渲染的气泡不会变）
@@ -1092,22 +1107,24 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors){
     if(selectionMode && !pick){pick=document.createElement('div');pick.className='pick';bubble.appendChild(pick);}
     if(pick) pick.textContent=selected ? '✓' : '';
   });
-  // 新的一轮提问（末尾不是助手消息）→ 贴到底部并恢复跟随；**首次渲染不跳**（打开旧会话要停在顶部）
-  if(lastCount > 0 && arr.length > lastCount && arr.length && arr[arr.length-1].role !== 'assistant'){
+  // Start after rendering the submitted question, even when the live answer arrived in the same patch.
+  if(followQuestionIndex >= 0 && arr[followQuestionIndex]?.role === 'user'){
     if(window.dshClearQuoteJump) window.dshClearQuoteJump();
     if(window.dshClearQuoteReturn) window.dshClearQuoteReturn();
+    if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+    followQuestion = out.children[followQuestionIndex];
     following = true;
-    setTimeout(function(){ try{ window.scrollTo(0, bottomY()); }catch(e){} }, 30);
+    touching = false;
+    window.scrollTo(0, Math.max(window.scrollY, followTargetY()));
   }
-  lastCount = arr.length;
   // 思考刚结束 → 跳到「思考的结尾 + 正式答案的开头」（只跳一次，且不再被跟随逻辑拉回底部）
   // ★ 例外：用户显式按过「↓ 到底部」时**不跳** —— 他要一直跟到底部看答案，
   //   此时若把视图拉回思考块边界并置 following=false，答案就"消失"在屏幕下方了（用户反馈的真 bug）。
   if(pendingJumpIdx !== null){
     var jIdx = pendingJumpIdx; pendingJumpIdx = null;
-    if(!userForcedFollow) setTimeout(function(){
+    if(!userForcedFollow && !followQuestion) setTimeout(function(){
       try{
-        if(userForcedFollow || (window.dshQuoteJumpActive && window.dshQuoteJumpActive())) return;
+        if(userForcedFollow || followQuestion || (window.dshQuoteJumpActive && window.dshQuoteJumpActive())) return;
         var el = out.querySelector('.bubble[data-idx="'+jIdx+'"]');
         if(!el) return;
         // 思考块折叠状态下没有 .thinkbody（或高度为 0）→ 回退成"滚到气泡顶部"，

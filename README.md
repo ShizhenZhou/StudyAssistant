@@ -64,6 +64,12 @@ Kotlin **2.4.21** · Jetpack Compose / Material3 (BOM **2026.12.00**) · MVVM ·
 ## 版本记录
 
 
+### v0.7.9.3
+
+- 💬 收紧解题页顶部和输入区的留白。气泡内的状态提示和加粗的「重新生成」按钮无法被长按选中文字。
+- ⬇️ 发送追问后，自动滚动最多到该条提问气泡的顶部，仍可手动继续浏览。
+- 📌 `versionCode` **169**.
+
 ### v0.7.9.2
 
 - 💾 修复长图文会话保存后可能无法重开的问题。数据维护会继续处理其他题目，并报告无法修复的记录数。
@@ -1197,4 +1203,4 @@ CI仅手动构建未签名APK及身份清单，不默认JVM、工具或设备测
 
 ## 许可证
 
-[MIT License](LICENSE) · Copyright © 2026 ShizhenZhou
+[MIT License](LICENSE) · Copyright © 2026–2027 ShizhenZhou

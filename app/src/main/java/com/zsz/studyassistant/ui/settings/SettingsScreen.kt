@@ -1915,7 +1915,7 @@ private fun AboutSettings() {
             Spacer(Modifier.height(6.dp))
             // 版权
             Text(
-                "Copyright © 2026 ShizhenZhou",
+                "Copyright © 2026–2027 ShizhenZhou",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
