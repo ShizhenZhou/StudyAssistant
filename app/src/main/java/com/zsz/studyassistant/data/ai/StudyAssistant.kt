@@ -61,17 +61,45 @@ object StudyAssistant {
      * solvePrompt 与文字解题共用，避免两份拷贝再漂移。
      */
     private fun solveKnownHint(categories: List<String>, tags: List<String>): String {
-        val catLine = if (categories.isEmpty())
-            "已知分类：暂无。请给出一个 2~6 字的常见学科名作为「② 分类」。"
-        else
-            "已知分类：${categories.joinToString("、")}。" +
-                "只要有一个与本题沾边（近义、上下位、范围更大或更小都算）就必须原样选它，宁可粗一点也不要新建；" +
-                "全都不沾边，才写一个新的简短科目名。"
+        val catLine = categoryChoiceLine(categories)
         val tagLine = if (tags.isEmpty())
             "已知知识点：暂无。请给出新知识点，最多 5 个、用「、」分隔。"
         else
             "已知知识点：${tags.joinToString("、")}。能对应上的优先原样沿用；都不符合才给新的，最多 5 个、用「、」分隔。"
         return catLine + "\n" + tagLine
+    }
+
+    private fun categoryChoiceLine(categories: List<String>): String =
+        if (categories.isEmpty())
+            "已知分类：暂无。请给出一个 2~6 字的常见学科名作为「② 分类」。"
+        else
+            "已知分类：${categories.joinToString("、")}。" +
+                "只要有一个与本题沾边（近义、上下位、范围更大或更小都算）就必须原样选它，宁可粗一点也不要新建；" +
+                "全都不沾边，才写一个新的简短科目名。"
+
+    /** A resumed draft can already contain the generated choices as plain text or a vision text part. */
+    internal fun refreshCategoryChoices(messages: List<DeepSeekMessage>, categories: List<String>): List<DeepSeekMessage> {
+        val index = messages.indexOfFirst { it.role == "user" }
+        val message = messages.getOrNull(index) ?: return messages
+        val boundary = answerLayoutInstruction()
+        fun update(value: JsonElement): JsonElement {
+            val text = (value as? JsonPrimitive)?.contentOrNull ?: return value
+            val start = text.lastIndexOf(boundary + "已知分类：").takeIf { it >= 0 }?.plus(boundary.length)
+                ?: return value
+            val end = text.indexOf("\n已知知识点：", start)
+            if (end < 0) return value
+            return JsonPrimitive(text.replaceRange(start, end, categoryChoiceLine(categories)))
+        }
+        val parts = message.content as? kotlinx.serialization.json.JsonArray
+        val content = if (parts == null) update(message.content) else {
+            val first = parts.firstOrNull() as? JsonObject ?: return messages
+            val original = first["text"] ?: return messages
+            val changed = update(original)
+            if (changed == original) return messages
+            kotlinx.serialization.json.JsonArray(listOf(JsonObject(first + ("text" to changed))) + parts.drop(1))
+        }
+        if (content == message.content) return messages
+        return messages.toMutableList().apply { this[index] = message.copy(content = content) }
     }
 
     /** 解题/批改共用；模板节号不应影响原题编号，也不限制正常的推导步骤编号。 */

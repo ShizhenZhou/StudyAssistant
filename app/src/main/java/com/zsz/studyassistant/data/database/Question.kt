@@ -156,8 +156,10 @@ interface QuestionDao {
     @Query("DELETE FROM question_tags WHERE questionId = :questionId")
     suspend fun clearQuestionTags(questionId: QuestionId)
 
-    @Query("SELECT COUNT(*) FROM questions q INNER JOIN review r ON q.id=r.questionId WHERE q.deleted=0 AND r.nextReviewAt<=:until")
-    suspend fun dueCount(until: Long): Int
+    @Query("""SELECT q.categoryId, COUNT(*) AS week, SUM(CASE WHEN r.nextReviewAt <= :todayEnd THEN 1 ELSE 0 END) AS today
+        FROM questions q INNER JOIN review r ON q.id = r.questionId
+        WHERE q.deleted = 0 AND r.nextReviewAt <= :weekEnd GROUP BY q.categoryId""")
+    suspend fun dueCountsByCategory(todayEnd: Long, weekEnd: Long): List<CategoryDueCounts>
 
     @Query("""SELECT q.id, q.deleted, r.nextReviewAt, r.lastReviewedAt
         FROM questions q LEFT JOIN review r ON r.questionId = q.id""")

@@ -64,6 +64,12 @@ AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSd
 ## Version history
 
 
+### v0.7.9.4
+
+- 💬 Fixed horizontal and vertical overflow in conversations. After a follow-up is sent, the view aligns with the top of its question bubble and stays there as the answer streams.
+- 🗂️ Archive or unarchive subjects from the notebook. Archived subjects sort last, are excluded from review planning and AI classification choices, and remain available for manual assignment.
+- 📌 `versionCode` **170**.
+
 ### v0.7.9.3
 
 - 💬 Reduced spacing above the chat and around the composer. Status labels and the Regenerate button are protected from text selection.

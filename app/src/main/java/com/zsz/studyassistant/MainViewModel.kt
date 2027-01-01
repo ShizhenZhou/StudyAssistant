@@ -165,6 +165,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val categoryOrderPrefs = com.zsz.studyassistant.data.CategoryOrderPrefs(app)
+    private val categoryArchivePrefs = com.zsz.studyassistant.data.CategoryArchivePrefs(app)
+    private val categoryArchive = MutableStateFlow(categoryArchivePrefs.ids())
+    val archivedCategoryIds: StateFlow<Set<Long>> = categoryArchive
+
+    fun setCategoriesArchived(ids: Set<Long>, archive: Boolean) {
+        val live = categories.value.mapNotNullTo(mutableSetOf()) { it.id.takeIf(ids::contains) }
+        updateCategoryArchive(if (archive) categoryArchive.value + live else categoryArchive.value - live)
+    }
+
+    private fun updateCategoryArchive(ids: Set<Long>) {
+        if (ids == categoryArchive.value) return
+        categoryArchivePrefs.save(ids)
+        categoryArchive.value = ids
+    }
     var customCategoryOrderEnabled by mutableStateOf(categoryOrderPrefs.enabled())
         private set
     var customCategoryOrder by mutableStateOf(categoryOrderPrefs.order())
@@ -345,6 +359,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if(batch.histories.isNotEmpty()) dao.deleteSolveSessionsByIds(batch.histories.toList())
             }
+            if (batch.categories.isNotEmpty()) updateCategoryArchive(categoryArchive.value - batch.categories)
             deletedNotebookIds += batch.questions
             batch.questions.forEach { pendingNotebookContent.remove(it) }
             try {
@@ -410,9 +425,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val stats: StateFlow<StatsSnapshot> =
         kotlinx.coroutines.flow.combine(
-            dao.questionStats().distinctUntilChanged(), dao.allReviews(), dao.categories(), calendarDay, deletionState
-        ) { allQuestions, rs, cats, day, deletes ->
-            StudyStatistics.calculate(allQuestions, rs, cats, day, deletes.questionIds)
+            dao.questionStats().distinctUntilChanged(), dao.allReviews(), dao.categories(), calendarDay,
+            kotlinx.coroutines.flow.combine(deletionState, categoryArchive, ::Pair)
+        ) { allQuestions, rs, cats, day, (deletes, archived) ->
+            StudyStatistics.calculate(allQuestions, rs, cats, day, deletes.questionIds, archived)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatsSnapshot())
     /** 错题↔标签 关联（用于按 tag 筛选） */
     val questionTags: StateFlow<List<QuestionTag>> =
@@ -429,7 +445,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *   错题本里出现「大学物理」和「物理」这种重复分类。
      *   现在改成读 `categories.value`（界面 `collectAsState()` 一直在订阅它，值是最新的）。
      */
-    private val categoryNames: List<String> get() = categories.value.map { it.name }
+    private val archivedCategoryNames: Set<String>
+        get() = categories.value.filter { it.id in categoryArchive.value }.mapTo(mutableSetOf()) { it.name.trim() }
+    private val categoryNames: List<String>
+        get() = categories.value.filterNot { it.id in categoryArchive.value }.map { it.name }
     private val tagNames: List<String> get() = tags.value.map { it.name }
 
     // ---- 对话流状态 ----
@@ -1355,7 +1374,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val owner = Any()
         val binding = sessionRecordBinding
-        val categories = categoryNames.toList()
         val tags = tagNames.toList()
         val rawImages = if (encoded.isEmpty()) imgs.map { it.copyOf() } else emptyList()
         val request = classifyRequest
@@ -1368,17 +1386,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (_: IllegalArgumentException) {
                     return@launch // Malformed restored images must not crash an optional classification.
                 }
-                val (c, t) = request(q, categories, tags, images, needCategory, needTags)
+                val (candidate, t) = request(q, categoryNames, tags, images, needCategory, needTags)
                 if (classificationOwner !== owner || sessionRecordBinding !== binding) return@launch
+                val c = eligibleCategorySuggestion(candidate)
                 // 已有分类（来自库/用户选择）优先，AI 只补空的
-                if (!c.isNullOrBlank() && suggestedCategory == null) suggestedCategory = c
+                if (c != null && eligibleCategorySuggestion(suggestedCategory) == null) suggestedCategory = c
                 if (t.isNotEmpty()) suggestedTags = t
                 val firstIndex = chatItems.indexOfFirst { it.role == "assistant" }
                 if (firstIndex >= 0) {
                     val first = chatItems[firstIndex]
                     val original = com.zsz.studyassistant.data.firstAnswerSuggestions(listOf(first))
                     val filled = original.copy(
-                        category = original.category ?: c?.takeIf { it.isNotBlank() },
+                        category = eligibleCategorySuggestion(original.category) ?: c,
                         tags = original.tags.ifEmpty { t.toList() }
                     )
                     if (filled != original) {
@@ -1475,7 +1494,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *   `languageSystemMessage(aiLang, customPrompt)`（合成一条 system 消息）。
      */
     private fun promptForSubject(categoryId: Long?): String = try {
-        com.zsz.studyassistant.data.PromptRulesStore(getApplication()).compile(categories.value, categoryId)
+        val subjects = categories.value.filter { it.id == categoryId || it.id !in categoryArchive.value }
+        com.zsz.studyassistant.data.PromptRulesStore(getApplication()).compile(subjects, categoryId)
     } catch (_: Exception) {
         throw com.zsz.studyassistant.data.DocumentProblem("prompt.readFailed")
     }
@@ -1496,7 +1516,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             promptInventoryBinding = sessionRecordBinding
             requestInventory = persisted ?: com.zsz.studyassistant.data.PromptInventory(categoryNames.toList(), tagNames.toList())
         }
-        return requireNotNull(requestInventory).also { inventory ->
+        val archived = archivedCategoryNames
+        val inventory = requireNotNull(requestInventory)
+        return inventory.copy(categories = inventory.categories.filterNot { it.trim() in archived }).also {
             if (chatItems.isNotEmpty() && persisted == null)
                 chatItems = listOf(chatItems.first().copy(promptInventory = inventory)) + chatItems.drop(1)
         }
@@ -1650,9 +1672,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             sentInput = sentInput)
     }
 
+    private fun eligibleCategorySuggestion(name: String?): String? =
+        name?.takeIf { it.isNotBlank() && it.trim() !in archivedCategoryNames }
+
     fun notebookSaveSuggestions() = com.zsz.studyassistant.data.firstAnswerSuggestions(
         chatItems, com.zsz.studyassistant.data.NotebookSuggestions(suggestedCategory, suggestedTags)
-    )
+    ).let { it.copy(category = eligibleCategorySuggestion(it.category)) }
 
     private fun resetSession(preserveInput: Boolean = true): Boolean {
         if (preserveInput && !flushInputDraft()) return false
@@ -1742,8 +1767,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun resumeGeneration(omitOlderImages: Boolean) {
         val next = requestLifecycle.continuation ?: return
         if (busy || dataBusy || !streamInterrupted) return
-        val context = if (omitOlderImages) next.context.copy(messages = withoutOlderRequestImages(next.context.messages))
-            else next.context
+        var messages = next.context.messages
+        if (omitOlderImages) messages = withoutOlderRequestImages(messages)
+        if (categoryArchive.value.isNotEmpty() && next.prepare == null)
+            messages = StudyAssistant.refreshCategoryChoices(messages, conversationInventory().categories)
+        val context = next.context.copy(messages = messages)
         streamCall(next.model, context.messagesForRequest(next.webEnabled), context.prefix, next.onDone,
             replyAction = next.action, useWeb = next.webEnabled, webHistory = context.history,
             webAnnotations = context.annotations, prepare = next.prepare,
@@ -2397,6 +2425,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     dailyReviewStore.clear {
                         com.zsz.studyassistant.data.BackupManager.clearAll(AppDatabase.get(getApplication()))
                     }
+                    updateCategoryArchive(emptySet())
                     notebookPractice.clear()
                     conversationDrafts.clearAll()
                     inputDraftObserver?.cancel(); inputDraftRestore?.cancel()
@@ -3046,7 +3075,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- 复习（艾宾浩斯）----
 
     private val dailyReviewStore = com.zsz.studyassistant.data.DailyReviewStore(app)
-    internal val dailyReviewPlan: StateFlow<com.zsz.studyassistant.data.DailyReviewPlan?> = dailyReviewStore.state
+    internal val dailyReviewPlan =
+        kotlinx.coroutines.flow.combine(dailyReviewStore.state, dao.questionStats(), categoryArchive) { plan, rows, archived ->
+            plan?.forActiveSubjects(rows, archived)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     private suspend fun refreshReviewPlan(): com.zsz.studyassistant.data.DailyReviewPlan? = try {
         dailyReviewStore.refresh()
     } catch (e: CancellationException) {
@@ -3061,8 +3093,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         kotlinx.coroutines.flow.combine(calendarDay.flatMapLatest { day ->
             dao.dueQuestions(if (week) day.weekEnd else day.end, onlyWeak)
                 .distinctUntilChanged().onEach { refreshReviewPlan() }
-        }, deletionState, dailyReviewPlan) { rows, deletes, plan ->
-            rows.filterNot { it.id in deletes.questionIds || it.id in plan?.rated.orEmpty() }
+        }, deletionState, dailyReviewStore.state, categoryArchive) { rows, deletes, plan, archived ->
+            rows.filterNot { it.id in deletes.questionIds || it.id in plan?.rated.orEmpty() || it.categoryId in archived }
         }
 
     var reviewBusy by mutableStateOf(false)
@@ -3090,7 +3122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var reviewQueue: List<QuestionPreview> = emptyList()
     private var currentReviewQuestion: Question? = null
-    val reviewDone: Int get() = dailyReviewPlan.value?.completed ?: 0
+    val reviewDone: Int get() = dailyReviewStore.state.value?.completed ?: 0
 
     /** 点击的题和当前筛选只决定本轮切题顺序。 */
     fun startReviewSession(candidates: List<QuestionPreview>, index: Int) {
@@ -3098,7 +3130,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         committedReviewIds.clear()
         val ids = com.zsz.studyassistant.data.ReviewPlanning.ordered(candidates.map { it.id }, index)
         val byId = candidates.associateBy { it.id }
-        reviewQueue = ids.mapNotNull { byId[it] }
+        reviewQueue = ids.mapNotNull { byId[it] }.filterNot { it.categoryId in categoryArchive.value }
         reviewBusy = false
     }
 
@@ -3113,6 +3145,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (!canOpenSavedQuestion(q.id, ::current)) return@launch
                 val full = dao.heavyOnce(q.id) ?: return@launch
                 if (!current()) return@launch
+                if (full.categoryId in categoryArchive.value) return@launch
                 redoMessage = null
                 if (loadQuestion(full, keepReview = true, ownsOpen = ::current, openRequest = request)) onReady()
             } catch (e: CancellationException) {
@@ -3165,12 +3198,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reviewQueue = remaining
         for (candidate in remaining) {
             if (!ownsSession()) return
-            if (candidate.id in dailyReviewPlan.value?.rated.orEmpty()) continue
+            if (candidate.id in dailyReviewStore.state.value?.rated.orEmpty()) continue
             if (!canOpenSavedQuestion(candidate.id, ::ownsSession)) return
             if (!ownsSession()) return
             val full = dao.heavyOnce(candidate.id)
             if (!ownsSession()) return
-            if (full != null && !full.deleted && full.id !in deletionState.value.questionIds) {
+            if (full != null && !full.deleted && full.id !in deletionState.value.questionIds && full.categoryId !in categoryArchive.value) {
                 redoMessage = null
                 if (loadQuestion(full, keepReview = true, ownsOpen = ::ownsSession, openRequest = request)) error=null
                 return

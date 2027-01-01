@@ -116,6 +116,7 @@ fun NotebookScreen(nav: NavHostController, vm: MainViewModel) {
     val haptics = LocalHapticFeedback.current
     val questions by vm.notebook.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val archived by vm.archivedCategoryIds.collectAsStateWithLifecycle()
     val categoryById = remember(categories) { categories.associateBy { it.id } }
     val tags by vm.tags.collectAsStateWithLifecycle()
     val questionTags by vm.questionTags.collectAsStateWithLifecycle()
@@ -187,10 +188,13 @@ fun NotebookScreen(nav: NavHostController, vm: MainViewModel) {
     val projection = rememberNotebookProjection(questions, questionTags, showUncategorized, filterCategoryId, filterTagIds, matched)
     val categoryCounts = projection.counts
     val qTagIds = projection.tags
-    val filtered = projection.rows
-    val chipOrder = remember(categories, categoryCounts, vm.customCategoryOrderEnabled, vm.customCategoryOrder) {
+    val filtered = remember(projection.rows, archived) {
+        if (archived.isEmpty()) projection.rows else projection.rows.sortedBy { it.categoryId in archived }
+    }
+    val baseCategoryOrder = remember(categories, categoryCounts, vm.customCategoryOrderEnabled, vm.customCategoryOrder) {
         categoryChipOrder(categories.map { it.id }, categoryCounts, vm.customCategoryOrderEnabled, vm.customCategoryOrder)
     }
+    val chipOrder = remember(baseCategoryOrder, archived) { baseCategoryOrder.sortedBy { it in archived } }
 
     // A refreshed list must never apply a batch action to rows no longer on screen.
     val selectedIds = remember(filtered, requestedIds) {
@@ -237,7 +241,7 @@ fun NotebookScreen(nav: NavHostController, vm: MainViewModel) {
                     when {
                         page == "manage" -> {
                             FilterChip(selected = vm.customCategoryOrderEnabled, onClick = {
-                                if (!vm.customCategoryOrderEnabled && vm.customCategoryOrder.isEmpty()) vm.updateCustomCategoryOrder(chipOrder)
+                                if (!vm.customCategoryOrderEnabled && vm.customCategoryOrder.isEmpty()) vm.updateCustomCategoryOrder(baseCategoryOrder)
                                 vm.updateCustomCategoryOrderEnabled(!vm.customCategoryOrderEnabled)
                             }, label = { Text(s["catManage.customOrder"], fontSize = BTN_LABEL_SOLVE) },
                                 trailingIcon = { if (vm.customCategoryOrderEnabled) Text("✓") })
@@ -296,6 +300,8 @@ fun NotebookScreen(nav: NavHostController, vm: MainViewModel) {
                 vm = vm,
                 categories = categories,
                 categoryOrder = chipOrder,
+                baseCategoryOrder = baseCategoryOrder,
+                archived = archived,
                 counts = categoryCounts,
                 modifier = Modifier.fillMaxSize().padding(padding)
             )
@@ -585,7 +591,7 @@ private fun NotebookItem(
 }
 
 /**
- * 科目管理：纵向列表，每行可勾选、可 ✏️ 重命名；底部批量删除。
+ * 科目管理：纵向列表，每行可勾选、可 ✏️ 重命名；底部可批量归档或删除。
  * 删除前二次确认，并询问是否连同科目下的错题一起删（不勾选则题目改为「未分类」）。
  */
 @Composable
@@ -593,6 +599,8 @@ private fun CategoryManagePage(
     vm: MainViewModel,
     categories: List<Category>,
     categoryOrder: List<Long>,
+    baseCategoryOrder: List<Long>,
+    archived: Set<Long>,
     counts: Map<Long, Int>,
     modifier: Modifier = Modifier
 ) {
@@ -603,12 +611,15 @@ private fun CategoryManagePage(
     var showDelete by remember { mutableStateOf(false) }
     var deleteQuestions by remember { mutableStateOf(false) }
     val categoryById = remember(categories) { categories.associateBy { it.id } }
+    val liveSelection = selected.intersect(categoryById.keys)
     val listState = rememberLazyListState()
     LaunchedEffect(vm.customCategoryOrderEnabled) {
         // A mode change may move the old first-row key down; show the new order from its beginning.
         listState.scrollToItem(0)
     }
     val currentOrder by rememberUpdatedState(categoryOrder)
+    val currentArchive by rememberUpdatedState(archived)
+    val currentBaseOrder by rememberUpdatedState(baseCategoryOrder)
     var draggingId by remember { mutableStateOf<Long?>(null) }
     var dragOrder by remember { mutableStateOf<List<Long>?>(null) }
     var dragStartY by remember { mutableFloatStateOf(0f) }
@@ -617,13 +628,23 @@ private fun CategoryManagePage(
     val maxScroll = with(LocalDensity.current) { 12.dp.toPx() }
     val keys = if (vm.customCategoryOrderEnabled) dragOrder ?: categoryOrder
         else categoryOrder.filterNot { it == UNCATEGORIZED_ORDER_ID }
+    fun sameArchiveGroup(a: Long, b: Long) = (a in currentArchive) == (b in currentArchive)
+    fun saveOrder(order: List<Long>) {
+        // Sort within each group while keeping their original interleaving for unarchive.
+        val activeOrder = order.filterNot { it in currentArchive }.iterator()
+        val archivedOrder = order.filter { it in currentArchive }.iterator()
+        vm.updateCustomCategoryOrder(currentBaseOrder.map { id ->
+            val group = if (id in currentArchive) archivedOrder else activeOrder
+            if (group.hasNext()) group.next() else id
+        })
+    }
     fun endDrag(save: Boolean) {
-        if (save && vm.customCategoryOrderEnabled) dragOrder?.let(vm::updateCustomCategoryOrder)
+        if (save && vm.customCategoryOrderEnabled) dragOrder?.let(::saveOrder)
         draggingId = null
         dragOrder = null
         dragDistance = 0f
     }
-    LaunchedEffect(draggingId, vm.customCategoryOrderEnabled) {
+    LaunchedEffect(draggingId, vm.customCategoryOrderEnabled, archived) {
         val moving = draggingId ?: return@LaunchedEffect
         if (!vm.customCategoryOrderEnabled) { endDrag(false); return@LaunchedEffect }
         while (draggingId == moving) {
@@ -631,7 +652,8 @@ private fun CategoryManagePage(
             val layout = listState.layoutInfo
             val item = layout.visibleItemsInfo.firstOrNull { it.key == moving } ?: continue
             val center = dragStartY + dragDistance + item.size / 2f
-            val target = layout.visibleItemsInfo.minByOrNull { kotlin.math.abs(center - (it.offset + it.size / 2f)) }
+            val target = layout.visibleItemsInfo.filter { sameArchiveGroup(moving, it.key as Long) }
+                .minByOrNull { kotlin.math.abs(center - (it.offset + it.size / 2f)) }
                 ?.key as? Long
             if (target != null && target != moving) {
                 val firstVisible = listState.firstVisibleItemIndex
@@ -689,7 +711,8 @@ private fun CategoryManagePage(
                         ) else Spacer(Modifier.size(48.dp))
                         Column(Modifier.weight(1f)) {
                             Text(name, style = MaterialTheme.typography.bodyLarge)
-                            Text(s.format("catManage.count", "n" to "${counts[id] ?: 0}"),
+                            val count = s.format("catManage.count", "n" to "${counts[id] ?: 0}")
+                            Text(if (id in archived) "$count · ${s["catManage.archived"]}" else count,
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (c != null) TextButton(onClick = { renaming = c; renameText = c.name }) { Text("✏️") }
@@ -700,8 +723,9 @@ private fun CategoryManagePage(
                                     CustomAccessibilityAction(s[key]) {
                                         val index = currentOrder.indexOf(id)
                                         val destination = index + delta
-                                        if (index >= 0 && destination in currentOrder.indices) {
-                                            vm.updateCustomCategoryOrder(moveCategoryOrder(currentOrder, id, currentOrder[destination]))
+                                        if (index >= 0 && destination in currentOrder.indices &&
+                                            sameArchiveGroup(id, currentOrder[destination])) {
+                                            saveOrder(moveCategoryOrder(currentOrder, id, currentOrder[destination]))
                                             true
                                         } else false
                                     }
@@ -731,13 +755,25 @@ private fun CategoryManagePage(
                 }
             }
             Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { vm.setCategoriesArchived(liveSelection, archive = true) },
+                    enabled = liveSelection.any { it !in archived },
+                    modifier = Modifier.weight(1f)
+                ) { Text(s["catManage.archive"]) }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { vm.setCategoriesArchived(liveSelection, archive = false) },
+                    enabled = liveSelection.any { it in archived },
+                    modifier = Modifier.weight(1f)
+                ) { Text(s["catManage.unarchive"]) }
+            }
             Button(
                 onClick = { showDelete = true },
-                enabled = selected.isNotEmpty(),
+                enabled = liveSelection.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
             ) {
-                Text(s.format("catManage.delete", "n" to "${selected.size}"))
+                Text(s.format("catManage.delete", "n" to "${liveSelection.size}"))
             }
         }
     }
@@ -773,7 +809,7 @@ private fun CategoryManagePage(
             title = { Text(s["catManage.deleteTitle"]) },
             text = {
                 Column {
-                    Text(s.format("catManage.deleteText", "n" to "${selected.size}"))
+                    Text(s.format("catManage.deleteText", "n" to "${liveSelection.size}"))
                     Spacer(Modifier.height(10.dp))
                     Row(
                         Modifier.fillMaxWidth().clickable { deleteQuestions = !deleteQuestions },
@@ -791,7 +827,7 @@ private fun CategoryManagePage(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        vm.deleteCategories(selected.toList(), deleteQuestions)
+                        vm.deleteCategories(liveSelection.toList(), deleteQuestions)
                         selected = emptySet()
                         deleteQuestions = false
                         showDelete = false

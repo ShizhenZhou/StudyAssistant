@@ -22,10 +22,12 @@
     --menu-bg:#353535; --msg-border:#514A58;
   }
   html,body{margin:0;padding:0;background:transparent;color:var(--fg);}
+  html{overflow-x:hidden;overflow-x:clip;overscroll-behavior:none;overflow-anchor:none;}
   /* --k = 界面字号档位（C14）：原生侧按"设置 → 应用主题 → 字号"注入，1 = 标准；只缩放文字，不缩放图片 */
-  body{padding:10px 8px;font-size:calc(16px * var(--k));line-height:1.6;font-family:-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;overflow-x:hidden;}
+  body{padding:10px 8px;font-size:calc(16px * var(--k));line-height:1.6;font-family:-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;}
+  #out{display:flow-root;max-width:100%;overflow:clip;}
   body.compact-top{padding-top:3px;}
-  .bubble{max-width:92%;padding:10px 12px;border-radius:14px;margin:8px 0;font-size:calc(15px * var(--k));line-height:1.6;}
+  .bubble{box-sizing:border-box;max-width:min(100%,calc(92% + 26px));padding:10px 12px;border-radius:14px;margin:8px 0;font-size:calc(15px * var(--k));line-height:1.6;}
   body.compact-top #out > .bubble:first-child{margin-top:3px;}
   .bubble.assistant{background:var(--bubble-ai);align-self:flex-start;border:1px solid var(--msg-border);border-bottom-left-radius:6px;}
   .bubble.user{background:var(--bubble-user);align-self:flex-end;border:1px solid var(--msg-border);border-bottom-right-radius:6px;}
@@ -74,6 +76,8 @@
         KaTeX 把分式/上下标画在内容盒外一点点，而 overflow:hidden 的裁剪边界在 **padding 盒** ——
         没有 padding 就等于贴着字形裁，顶端那一点被直接切掉。padding = 给溢出的墨迹留的"救命空间"。 */
   .katex-display{max-width:100%;overflow-x:auto;overflow-y:hidden;margin:4px 0;padding:.5em 0;}
+  .math-source[data-wide-inline]{display:block;max-width:100%;overflow-x:auto;padding:.5em 0;}
+  .katex-display,.math-source[data-wide-inline],.table-scroll,.bubble pre{overscroll-behavior-x:contain;}
   /* 生成中断后的蓝色「继续生成」一行 */
   .continue,.bubble a{color:var(--action);}
   .continue{font-weight:600;padding:8px 2px 2px;cursor:pointer;}
@@ -266,12 +270,22 @@ var touching = false;
 var userForcedFollow = false;
 var lastMax = 0, lastTs = 0, growthV = 0;   // growthV：内容增长速度（px/s，EMA 平滑）
 
-function bottomY(){ return Math.max(0, document.body.scrollHeight - window.innerHeight); }
-function followTargetY(){
-  if(!followQuestion) return bottomY();
-  if(!followQuestion.isConnected){ following = false; return window.scrollY; }
-  var questionTop = followQuestion.getBoundingClientRect().top + window.scrollY;
-  return Math.max(0, Math.min(bottomY(), Math.floor(questionTop)));
+function bottomY(){
+  var root = document.scrollingElement;
+  return Math.max(0, root.scrollHeight - root.clientHeight);
+}
+function alignFollowUp(justSubmitted){
+  if(!followQuestion.isConnected){ following = false; return; }
+  var top = Math.max(0, Math.round(followQuestion.getBoundingClientRect().top + window.scrollY));
+  var limit = bottomY();
+  if(top <= limit){
+    window.scrollTo(0, top);
+    following = false;
+  }else if(justSubmitted){
+    // Show the new question as far as existing content allows. Align it once
+    // enough of the answer fits below it, without following the growing bottom.
+    window.scrollTo(0, limit);
+  }
 }
 var scrollTopAnim = null;
 /** 供原生「↑ 回到顶部」按钮调用：快速向上滚动（缓出动画，约 0.25~0.6s），并暂停跟随 */
@@ -333,7 +347,7 @@ window.dshNoFollow = function(){
   if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
 };
 function reportPos(){
-  var scrollable = (document.body.scrollHeight - window.innerHeight) > 40;
+  var scrollable = bottomY() > 40;
   var atTop = scrollable && (window.scrollY <= 2);
   // 会话是否超过一屏也上报：原生据此在「内容未超屏」时隐藏 ↑/↓ 按钮
   if(scrollable !== lastScrollable){
@@ -621,9 +635,37 @@ var followFrame = null;
 function requestFollowTick(){
   if(followFrame === null && !document.hidden) followFrame = requestAnimationFrame(followTick);
 }
+function fitInlineMath(scope){
+  var widths = new Map(), updates = [];
+  for(var math of scope.querySelectorAll('.math-source')){
+    var html = math.querySelector(':scope > .katex > .katex-html');
+    if(!html) continue;
+    var block = math.closest('p,li,td,th,.message-text,.quoted-text') || math.closest('.bubble');
+    if(!block) continue;
+    if(!widths.has(block)){
+      var style = getComputedStyle(block);
+      widths.set(block, block.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    }
+    // KaTeX already wraps between bases. Only an indivisible base wider than
+    // the whole line needs its own horizontal scroller.
+    var width = widths.get(block);
+    var wide = width > 0 && Array.from(html.children).some(function(base){return base.offsetWidth > width + 1;});
+    updates.push([math,wide]);
+  }
+  for(var update of updates) update[0].toggleAttribute('data-wide-inline',update[1]);
+}
+function refitConversationMath(){
+  fitInlineMath(document.getElementById('out'));
+  requestFollowTick();
+}
 function followTick(ts){
   followFrame = null;
-  var max = followTargetY();
+  if(followQuestion){
+    if(following && !touching && !scrollTopAnim) alignFollowUp(false);
+    reportPos();
+    return;
+  }
+  var max = bottomY();
   var dtms = 16;   // 首帧兜底，避免 NaN
   // 估算内容增长速度（指数平滑，抑制突发抖动）
   if(lastTs){
@@ -645,7 +687,8 @@ function followTick(ts){
   else { lastTs = 0; growthV = 0; }
 }
 window.addEventListener('scroll', requestFollowTick, {passive:true});
-window.addEventListener('resize', requestFollowTick, {passive:true});
+window.addEventListener('resize', refitConversationMath, {passive:true});
+if(document.fonts) document.fonts.addEventListener('loadingdone', refitConversationMath);
 new ResizeObserver(requestFollowTick).observe(document.getElementById('out'));
 document.addEventListener('visibilitychange', function(){
   if(document.hidden && followFrame !== null){cancelAnimationFrame(followFrame);followFrame=null;lastTs=0;}
@@ -660,7 +703,7 @@ document.addEventListener('touchstart', function(){
 document.addEventListener('touchend', function(){
   setTimeout(function(){
     touching = false;
-    following = !followQuestion && (window.scrollY + window.innerHeight) >= (document.body.scrollHeight - 48);
+    following = !followQuestion && window.scrollY >= bottomY() - 48;
     // 用户自己滑离了底部 → 撤销"显式跟随"（下次思考结束的自动跳转又可以生效）
     if(!following) userForcedFollow = false;
     requestFollowTick();
@@ -705,7 +748,7 @@ function reconcileMessageNode(current, next){
     current.replaceWith(next);return;
   }
   Array.from(current.attributes).forEach(function(attr){
-    if(attr.name==='open' && current.tagName==='DETAILS') return;
+    if((attr.name==='open' && current.tagName==='DETAILS') || attr.name==='data-wide-inline') return;
     if(!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
   });
   Array.from(next.attributes).forEach(function(attr){
@@ -1056,7 +1099,9 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
   if(dark !== undefined) document.body.classList.toggle('dark', !!dark);
   if(compactTop !== undefined) document.body.classList.toggle('compact-top', compactTop);
   applyConversationColors(colors);
-  if(scale !== undefined && scale !== null) document.documentElement.style.setProperty('--k', String(scale));
+  var rootStyle = document.documentElement.style;
+  var scaleChanged = scale !== undefined && scale !== null && rootStyle.getPropertyValue('--k') !== String(scale);
+  if(scaleChanged) rootStyle.setProperty('--k', String(scale));
   // 全局展开/折叠偏好变化 → 清掉增量渲染缓存，强制整段按新状态重建（否则已渲染的气泡不会变）
   var tp = (thinkPref === 'open' || thinkPref === 'closed') ? thinkPref : 'auto';
   if(tp !== window.thinkForced){
@@ -1097,6 +1142,8 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
     else if(old) old.replaceWith(template.content.firstChild);
     else out.appendChild(template.content.firstChild);
   }
+  if(scaleChanged) fitInlineMath(out);
+  else for(var i=k;i<arr.length;i++) fitInlineMath(out.children[i]);
   renderedKeys = keys;
   Array.from(out.children).forEach(function(bubble,idx){
     var locked=!!lockedSet[idx], selected=!locked && !!selectedSet[idx];
@@ -1113,9 +1160,10 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
     if(window.dshClearQuoteReturn) window.dshClearQuoteReturn();
     if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
     followQuestion = out.children[followQuestionIndex];
+    userForcedFollow = false;
     following = true;
     touching = false;
-    window.scrollTo(0, Math.max(window.scrollY, followTargetY()));
+    alignFollowUp(true);
   }
   // 思考刚结束 → 跳到「思考的结尾 + 正式答案的开头」（只跳一次，且不再被跟随逻辑拉回底部）
   // ★ 例外：用户显式按过「↓ 到底部」时**不跳** —— 他要一直跟到底部看答案，

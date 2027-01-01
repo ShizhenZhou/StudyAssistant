@@ -83,8 +83,10 @@ private val TIME_FMT = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 fun ReviewScreen(nav: NavHostController, vm: MainViewModel, entry: androidx.navigation.NavBackStackEntry) {
     val s = LocalStrings.current
     val dailyPlan by vm.dailyReviewPlan.collectAsStateWithLifecycle()
+    val archived by vm.archivedCategoryIds.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0=今天 1=本周
-    var filterCat by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedCategory by rememberSaveable { mutableStateOf<Long?>(null) }
+    val filterCat = selectedCategory?.takeUnless { it in archived }
     var onlyWeak by rememberSaveable { mutableStateOf(false) }
     var catMenu by remember { mutableStateOf(false) }
     val dueRows = androidx.compose.runtime.key(tab, onlyWeak) {
@@ -171,14 +173,14 @@ fun ReviewScreen(nav: NavHostController, vm: MainViewModel, entry: androidx.navi
                                     DropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
                                         DropdownMenuItem(
                                             text = { Text(s["review.filter.allSubjects"]) },
-                                            onClick = { filterCat = null; catMenu = false },
+                                            onClick = { selectedCategory = null; catMenu = false },
                                             modifier = Modifier.semantics { this.selected = filterCat == null },
                                             trailingIcon = { if (filterCat == null) Text("✓") }
                                         )
-                                        categories.forEach { c ->
+                                        categories.filterNot { it.id in archived }.forEach { c ->
                                             DropdownMenuItem(
                                                 text = { Text(c.name) },
-                                                onClick = { filterCat = c.id; catMenu = false },
+                                                onClick = { selectedCategory = c.id; catMenu = false },
                                                 modifier = Modifier.semantics { this.selected = filterCat == c.id },
                                                 trailingIcon = { if (filterCat == c.id) Text("✓") }
                                             )

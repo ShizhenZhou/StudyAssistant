@@ -349,6 +349,9 @@ fun ConversationWebView(
                     onFindPdf = { idx, text, source, selected -> dispatchSelection(idx, text, source, selected, currentOnFindPdf) }
                     configureConversationWebView(this)
                     setBackgroundColor(Color.TRANSPARENT)
+                    settings.setSupportZoom(false)
+                    overScrollMode = android.view.View.OVER_SCROLL_NEVER
+                    isHorizontalScrollBarEnabled = false
                     isVerticalScrollBarEnabled = true
                     isScrollbarFadingEnabled = false   // 滚动条常驻
                     setOnTouchListener { _, event ->

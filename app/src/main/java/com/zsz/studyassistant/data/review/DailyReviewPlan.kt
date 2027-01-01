@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class DailyReviewRow(val id: QuestionId, val deleted: Boolean, val nextReviewAt: Long?, val lastReviewedAt: Long?)
+data class CategoryDueCounts(val categoryId: Long?, val week: Int, val today: Int)
 
 internal data class DailyReviewPlan(
     val date: String,
@@ -17,6 +18,12 @@ internal data class DailyReviewPlan(
     val rated: Set<QuestionId> = emptySet()
 ) {
     val completed = rated.count { it in planned }
+
+    fun forActiveSubjects(rows: List<QuestionStatsRow>, archived: Set<Long>): DailyReviewPlan {
+        if (archived.isEmpty()) return this
+        val hidden = rows.mapNotNullTo(mutableSetOf()) { row -> row.id.takeIf { row.categoryId in archived } }
+        return copy(planned = planned - hidden)
+    }
 
     fun hasClassified(id: QuestionId) = id in planned || id in outsidePlan
 

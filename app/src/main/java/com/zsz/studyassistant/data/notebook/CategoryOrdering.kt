@@ -33,3 +33,14 @@ internal class CategoryOrderPrefs(context: Context) {
             .distinct().joinToString(",")).apply()
     }
 }
+
+internal class CategoryArchivePrefs(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun ids(): Set<Long> = prefs.getStringSet("archived_category_ids", null).orEmpty()
+        .mapNotNullTo(mutableSetOf()) { it.toLongOrNull()?.takeIf { id -> id > 0 } }
+
+    fun save(ids: Set<Long>) {
+        prefs.edit().putStringSet("archived_category_ids", ids.mapTo(mutableSetOf()) { it.toString() }).apply()
+    }
+}

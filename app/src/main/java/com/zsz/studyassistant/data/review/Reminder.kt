@@ -87,8 +87,10 @@ class ReminderReceiver : BroadcastReceiver() {
                         Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return@withTimeout
                 val day = CalendarDay.now()
                 val dao = AppDatabase.get(c).questionDao()
-                val today = dao.dueCount(day.end)
-                val week = dao.dueCount(day.weekEnd)
+                val archived = CategoryArchivePrefs(c).ids()
+                val due = dao.dueCountsByCategory(day.end, day.weekEnd).filterNot { it.categoryId in archived }
+                val today = due.sumOf { it.today }
+                val week = due.sumOf { it.week }
                 if (today > 0 || week > 0) {
                     ReminderScheduler.ensureChannel(c)
                     val s = com.zsz.studyassistant.ui.stringsFor(com.zsz.studyassistant.ui.UiLangStore.load(c))

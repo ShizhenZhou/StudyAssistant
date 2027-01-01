@@ -16,9 +16,10 @@ data class StatsSnapshot(
 /** Pure aggregation over lightweight rows; never reads text, images or database state. */
 object StudyStatistics {
     fun calculate(questions: List<QuestionStatsRow>, reviews: List<Review>, categories: List<Category>,
-        day: CalendarDay, excluded: Set<QuestionId> = emptySet()): StatsSnapshot {
+        day: CalendarDay, excluded: Set<QuestionId> = emptySet(), archived: Set<Long> = emptySet()): StatsSnapshot {
         val alive = questions.filterNot { it.id in excluded }
         val ids = alive.mapTo(HashSet()) { it.id }
+        val archivedQuestions = alive.filter { it.categoryId in archived }.mapTo(HashSet()) { it.id }
         val byId = HashMap<QuestionId, Review>()
         val reviewedAt = ArrayList<Long>()
         val today = day.start; val end = day.end; val week = day.after(-6)
@@ -29,7 +30,7 @@ object StudyStatistics {
             reviewedAt.add(review.lastReviewedAt)
             if (review.lastReviewedAt in today..end) todayReviewed++
             if (review.lastReviewedAt in week..end) weekReviewed++
-            if (review.nextReviewAt <= end && review.lastReviewedAt !in today..end) due++
+            if (review.questionId !in archivedQuestions && review.nextReviewAt <= end && review.lastReviewedAt !in today..end) due++
         }
         val names = categories.associate { it.id to it.name }
         val subjects = linkedMapOf<String, Int>()

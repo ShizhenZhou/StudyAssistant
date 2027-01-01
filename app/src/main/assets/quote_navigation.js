@@ -287,7 +287,7 @@
     if(!range || !scope.isConnected || !bubble) return [0,0];
     clear(); window.dshNoFollow(); setReturn(null);
     // Bring a matching cell into view even if its column is outside the horizontal viewport.
-    var scroller=elementOf(range.startContainer).closest('.table-scroll,pre,.katex-display');
+    var scroller=elementOf(range.startContainer).closest('.table-scroll,pre,.katex-display,[data-wide-inline]');
     if(scroller){
       var cell=range.getBoundingClientRect(), viewport=scroller.getBoundingClientRect();
       if(cell.left<viewport.left || cell.right>viewport.right) scroller.scrollLeft+=cell.left-viewport.left-12;

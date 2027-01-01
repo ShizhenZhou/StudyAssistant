@@ -94,6 +94,36 @@ class CloseoutSafetyTest {
         b.cancel();assertEquals(1,second)
         val early=StreamOwner();early.cancel();early.attach { first++ };assertEquals(2,first)
     }
+    @Test fun archivedSubjectsLeaveReviewCountsAndResumeAfterUnarchive() {
+        val day = CalendarDay(LocalDate.of(2027, 1, 2), ZoneId.of("Asia/Shanghai"))
+        val rows = listOf(QuestionStatsRow("due", day.start, 2), QuestionStatsRow("rated", day.start, 2),
+            QuestionStatsRow("uncategorized", day.start, null))
+        val plan = DailyReviewPlan(day.date.toString(), planned = rows.map { it.id }.toSet(), rated = setOf("rated"))
+        val archived = setOf(2L)
+        val active = plan.forActiveSubjects(rows, archived)
+        assertEquals(setOf("uncategorized"), active.planned)
+        assertEquals(0, active.completed)
+        assertEquals(1, plan.forActiveSubjects(rows, emptySet()).completed)
+        val reviews = listOf(Review("due", 1, day.end, day.after(-1), 1),
+            Review("uncategorized", 1, day.end, day.after(-1), 1))
+        val stats = StudyStatistics.calculate(rows, reviews, listOf(Category(2, "Physics")), day, archived = archived)
+        assertEquals(1, stats.dueNow)
+        assertEquals(3, stats.totalQuestions)
+    }
+    @Test fun resumedClassificationKeepsUserTextAndOnlyRefreshesGeneratedChoices() {
+        val former = "Archived subject"
+        val active = "Active subject"
+        val text = "User mentioned $former"
+        val categories = listOf(former, active)
+        val history = StudyAssistant.textUserMessage(text)
+        val original = listOf(StudyAssistant.textSolveMessage(text, categories), history)
+        assertEquals(listOf(StudyAssistant.textSolveMessage(text, listOf(active)), history),
+            StudyAssistant.refreshCategoryChoices(original, listOf(active)))
+        val imageParts = listOf("unchanged-image")
+        val photo = StudyAssistant.userMessageWithEncodedImages(StudyAssistant.solvePrompt(categories, emptyList()), imageParts)
+        val expected = StudyAssistant.userMessageWithEncodedImages(StudyAssistant.solvePrompt(listOf(active), emptyList()), imageParts)
+        assertEquals(listOf(expected), StudyAssistant.refreshCategoryChoices(listOf(photo), listOf(active)))
+    }
     @Test fun regenerationKeepsPreviousFollowupsAndOldAnswerUntilCommit() {
         val original=listOf(ChatItem(0,"question","q"),ChatItem(1,"assistant","a"),ChatItem(2,"user","followup"),ChatItem(3,"assistant","old answer"))
         assertEquals(listOf("q","a","followup"),regenerationBase(original).map { it.content })
