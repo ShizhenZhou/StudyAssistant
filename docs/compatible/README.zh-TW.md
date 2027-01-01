@@ -13,19 +13,28 @@
 個人自用安卓學習工具，用於拍照/圖文提問、AI 解答、錯題整理與複習，無賬號體系或自有服務器。
 由 zsz 開發，DeepSeek 與 GPT 輔助編寫。
 
-> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.8.3_Compat（versionCode 163）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
+> 兼容版面向 **Android 9–15（API 28–35）**，目前版本為 v0.7.9.5_Compat（versionCode 171）。首次從 v0.6.7.9 升級需手動安裝完整相容套件；之後只接收相容版更新。主線繼續支援 Android 16+，GitHub Latest 保留給主線。
 
 [Study Assistant · README](../readme/README.zh-TW.md)
 
 ## 下載 APK
 
 - **Android 16+** · [下載最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下載相容版本 v0.7.8.3_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
+- **Android 9–15** · [下載相容版本 v0.7.9.5_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.9.5_Compat)
 
 [所有歷史版本](https://github.com/ShizhenZhou/StudyAssistant/releases)
 
 ## 版本記錄
 
+
+### v0.7.9.5_Compat
+
+- 🎨 淺色和深色模式下，問答氣泡、引用與操作區更加易於區分。可單獨設定問答氣泡的副色，預設為綠色。首次從舊版升級時會啟用思考模式並恢復預設配色，之後可重新設定。連網選項改為「自動判斷是否連網」開關。
+- 💬 傳送追問後，氣泡會平滑捲動至頂欄下方，後續答案輸出時維持閱讀位置。修正頁面捲動超出邊界，寬公式可在氣泡內橫向捲動。AI 生成時可先編輯下一則提問和選圖，生成完再傳送。
+- ⌨️ 「更多功能」和「輸入格式」欄更緊湊。公式面板移到「輸入格式」，提供常用符號、LaTeX 範本及 24 個希臘字母的大小寫。
+- 🗂️ 錯題本支援封存和取消封存科目。已封存科目排在末尾，從複習規劃與 AI 自動分類候選中移除，仍可手動分類。
+- 🛠️ 修正長圖文對話及部分舊搜題記錄無法再次開啟的問題。同類題未傳送的草稿可在頁面重建後保留。資料維護遇到問題會繼續處理其他記錄並報告跳過數量，AI 分類會保留可用的建議。
+- 📌 `versionCode` **171**.
 
 ### v0.7.8.3_Compat
 

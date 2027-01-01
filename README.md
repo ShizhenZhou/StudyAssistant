@@ -16,7 +16,7 @@
 ## 下载 APK
 
 - **Android 16+** · [下载最新正式版](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [下载兼容版 v0.7.8.3_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
+- **Android 9–15** · [下载兼容版 v0.7.9.5_Compat](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.9.5_Compat)
 - [兼容版说明与更新记录](docs/compatible/README.md)
 
 本文是两发行线共用入口；下方技术参数及历史记录以主线为准。兼容版的系统范围和独立更新汇总见上方说明。

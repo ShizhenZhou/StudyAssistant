@@ -16,7 +16,7 @@ Developed by zsz with assistance from DeepSeek and GPT.
 ## Download the APK
 
 - **Android 16+** · [Download the latest stable release](https://github.com/ShizhenZhou/StudyAssistant/releases/latest)
-- **Android 9–15** · [Download the compatible release (v0.7.8.3_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.8.3_Compat)
+- **Android 9–15** · [Download the compatible release (v0.7.9.5_Compat)](https://github.com/ShizhenZhou/StudyAssistant/releases/tag/v0.7.9.5_Compat)
 - [Compatibility notes and history](../compatible/README.en.md)
 
 This entry is shared by both distributions. The technical details and history below describe mainline; see the compatibility notes above for its platform range and separate history.
