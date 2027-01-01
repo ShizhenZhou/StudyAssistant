@@ -264,6 +264,9 @@ function openImg(el, message){
 var following = false;   // 打开会话时**默认停在顶部**、不自动跟随；提问后才开始跟随
 var followQuestion = null;
 var touching = false;
+var touchResume = null;
+var scrollAnimation = null;
+var delayedThinkJump = null;
 // ★ 用户**显式**按过「↓ 到底部」→ 他要一直跟到底部；
 //   此时思考结束的"自动跳到思考结尾/答案开头"必须让路，否则跟随被抢走、
 //   而且视图会被拉回思考块边界（思考块很长时 = 大跨度上跳），观感就是"正式答案莫名其妙消失"。
@@ -274,57 +277,69 @@ function bottomY(){
   var root = document.scrollingElement;
   return Math.max(0, root.scrollHeight - root.clientHeight);
 }
-function alignFollowUp(justSubmitted){
-  if(!followQuestion.isConnected){ following = false; return; }
-  var top = Math.max(0, Math.round(followQuestion.getBoundingClientRect().top + window.scrollY));
-  var limit = bottomY();
-  if(top <= limit){
-    window.scrollTo(0, top);
-    following = false;
-  }else if(justSubmitted){
-    // Show the new question as far as existing content allows. Align it once
-    // enough of the answer fits below it, without following the growing bottom.
-    window.scrollTo(0, limit);
-  }
+function cancelScrollAnimation(){
+  if(scrollAnimation !== null){ cancelAnimationFrame(scrollAnimation); scrollAnimation = null; }
 }
-var scrollTopAnim = null;
+function clearTouchResume(){
+  if(touchResume !== null){ clearTimeout(touchResume); touchResume = null; }
+}
+function clearThinkJump(){
+  if(delayedThinkJump !== null){ clearTimeout(delayedThinkJump); delayedThinkJump = null; }
+}
+function animateConversationScroll(target, done){
+  cancelScrollAnimation();
+  var startY = window.scrollY;
+  var distance = Math.abs(target() - startY);
+  function finish(){
+    scrollAnimation = null;
+    window.scrollTo(0, target());
+    if(done) done();
+    requestFollowTick();
+  }
+  if(distance <= 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    finish();
+    return;
+  }
+  var startTime = performance.now();
+  var duration = Math.min(600, Math.max(240, distance * 0.22));
+  function step(now){
+    var progress = Math.min(1, (now - startTime) / duration);
+    if(progress >= 1){ finish(); return; }
+    var eased = 1 - Math.pow(1 - progress, 3);
+    window.scrollTo(0, Math.round(startY + (target() - startY) * eased));
+    scrollAnimation = requestAnimationFrame(step);
+  }
+  scrollAnimation = requestAnimationFrame(step);
+}
+function questionTop(question){
+  return Math.max(0, Math.round(question.getBoundingClientRect().top + window.scrollY));
+}
+function alignFollowUp(justSubmitted){
+  var question = followQuestion;
+  var limit = bottomY(), reachable = questionTop(question) <= limit;
+  if(!justSubmitted && !reachable) return;
+  // When the question cannot reach the top yet, reveal it using the current
+  // range only. Do not chase the growing bottom while the answer streams.
+  var cap = reachable ? Infinity : limit;
+  animateConversationScroll(function(){ return Math.min(cap, questionTop(question), bottomY()); }, function(){
+    if(questionTop(question) <= Math.min(cap, bottomY())) following = false;
+  });
+}
 /** 供原生「↑ 回到顶部」按钮调用：快速向上滚动（缓出动画，约 0.25~0.6s），并暂停跟随 */
 window.dshScrollToTop = function(){
   if(window.dshClearQuoteJump) window.dshClearQuoteJump();
-  following = false; touching = false; userForcedFollow = false;
-  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
-  var startY = window.scrollY || 0;
-  if(startY <= 0) return;
-  var t0 = performance.now();
-  var dur = Math.min(600, Math.max(240, startY * 0.22));   // 距离越远略久，但整体保持"迅速"
-  function step(now){
-    var p = Math.min(1, (now - t0) / dur);
-    var eased = 1 - Math.pow(1 - p, 3);                    // easeOutCubic：起步快、收尾稳
-    window.scrollTo(0, Math.round(startY * (1 - eased)));
-    if(p < 1){ scrollTopAnim = requestAnimationFrame(step); }
-    else { scrollTopAnim = null; window.scrollTo(0, 0); }
-  }
-  scrollTopAnim = requestAnimationFrame(step);
+  window.dshNoFollow();
+  animateConversationScroll(function(){ return 0; });
 };
 /** 供原生「↓ 到底部」按钮调用：快速向下滚动（同样的缓出节奏） */
 window.dshScrollToBottom = function(){
   if(window.dshClearQuoteJump) window.dshClearQuoteJump();
+  window.dshNoFollow();
   followQuestion = null;
   following = true;
   userForcedFollow = true;   // 显式要求跟随：思考结束的自动跳转要给这条让路（见 renderMessages）
-  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
-  var max = bottomY(), startY = window.scrollY || 0;
-  if(max - startY <= 1) return;
-  var t0 = performance.now();
-  var dur = Math.min(600, Math.max(240, (max - startY) * 0.22));
-  function step(now){
-    var p = Math.min(1, (now - t0) / dur);
-    var eased = 1 - Math.pow(1 - p, 3);
-    window.scrollTo(0, Math.round(startY + (max - startY) * eased));
-    if(p < 1){ scrollTopAnim = requestAnimationFrame(step); }
-    else { scrollTopAnim = null; window.scrollTo(0, bottomY()); requestFollowTick(); }
-  }
-  scrollTopAnim = requestAnimationFrame(step);
+  var destination = bottomY();
+  animateConversationScroll(function(){ return Math.min(destination, bottomY()); });
 };
 // 把「是否已在顶部」上报给原生，用于把 ↑ 按钮切换成 ↓（只在状态翻转时上报，避免频繁跨线程调用）
 var lastAtTop = null;
@@ -334,8 +349,7 @@ window.dshScrollReset = function(){
   if(window.dshClearQuoteReturn) window.dshClearQuoteReturn();
   if(window.dshClearQuoteJump) window.dshClearQuoteJump();
   followQuestion = null;
-  following = false; touching = false; userForcedFollow = false;
-  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+  window.dshNoFollow();
   try{ window.scrollTo(0, 0); }catch(e){}
   lastAtTop = null;   // 下一帧重新上报，保证按钮状态正确
   lastScrollable = null;
@@ -344,7 +358,9 @@ window.dshScrollReset = function(){
 /** 只关闭「自动跟随」，不改变滚动位置（例如展开答案时希望画面保持不动） */
 window.dshNoFollow = function(){
   following = false; touching = false; userForcedFollow = false;
-  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+  clearTouchResume();
+  clearThinkJump();
+  cancelScrollAnimation();
 };
 function reportPos(){
   var scrollable = bottomY() > 40;
@@ -613,6 +629,7 @@ document.addEventListener('touchend', function(){
 /** 手势被系统打断（电话/悬浮窗/多任务）时浏览器会派发 touchcancel —— 必须清掉悬着的长按定时器 */
 document.addEventListener('touchcancel', function(){
   if(lpTimer){ clearTimeout(lpTimer); lpTimer = null; }
+  clearTouchResume();
   lpIdx = -1; lpMoved = true; thinkTouch = null; touching = false;
 }, {passive:true});
 /**
@@ -624,6 +641,7 @@ window.dshResetGestures = function(){
   if(lpTimer){ clearTimeout(lpTimer); lpTimer = null; }
   lpIdx = -1; lpMoved = true; lpT0 = 0;
   try{ thinkTouch = null; }catch(e){}
+  clearTouchResume();
   touching = false;
 };
 // 窗口失焦/切到后台（含点系统悬浮胶囊）→ 立刻复位，避免定时器悬着
@@ -661,7 +679,7 @@ function refitConversationMath(){
 function followTick(ts){
   followFrame = null;
   if(followQuestion){
-    if(following && !touching && !scrollTopAnim) alignFollowUp(false);
+    if(following && !touching && scrollAnimation === null) alignFollowUp(false);
     reportPos();
     return;
   }
@@ -674,7 +692,7 @@ function followTick(ts){
     growthV = growthV * 0.85 + Math.max(0, inst) * 0.15;
   }
   lastMax = max; lastTs = ts;
-  if(following && !touching && !scrollTopAnim){
+  if(following && !touching && scrollAnimation === null){
     var cur = window.scrollY, gap = max - cur;
     if(gap > 0.5){
       var step = growthV * (dtms/1000) + gap * 0.08;   // 前馈跟上生成速度 + 比例项追平差距
@@ -683,7 +701,7 @@ function followTick(ts){
     }
   }
   reportPos();
-  if(following && !touching && !scrollTopAnim && max - window.scrollY > 0.5) requestFollowTick();
+  if(following && !touching && scrollAnimation === null && max - window.scrollY > 0.5) requestFollowTick();
   else { lastTs = 0; growthV = 0; }
 }
 window.addEventListener('scroll', requestFollowTick, {passive:true});
@@ -696,12 +714,17 @@ document.addEventListener('visibilitychange', function(){
 });
 requestFollowTick();
 document.addEventListener('touchstart', function(){
+  clearTouchResume();
+  clearThinkJump();
   touching = true;
   if(followQuestion) following = false;
-  if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+  cancelScrollAnimation();
 }, {passive:true});
-document.addEventListener('touchend', function(){
-  setTimeout(function(){
+document.addEventListener('touchend', function(event){
+  if(event.touches.length) return;
+  clearTouchResume();
+  touchResume = setTimeout(function(){
+    touchResume = null;
     touching = false;
     following = !followQuestion && window.scrollY >= bottomY() - 48;
     // 用户自己滑离了底部 → 撤销"显式跟随"（下次思考结束的自动跳转又可以生效）
@@ -1021,8 +1044,7 @@ function toggleThink(idx){
     window.thinkUserOpen[idx] = 1; delete window.thinkUserClosed[idx];
   } else {
     delete window.thinkUserOpen[idx]; window.thinkUserClosed[idx] = 1;
-    following = false; touching = false;   // 折叠后不要还被"跟随思路滚动"往下拉
-    if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+    window.dshNoFollow();   // 折叠后保持阅读位置
   }
   // 3) 立刻把**当前屏幕上所有**思考块切到同一状态（不等原生重渲染，点了就见到效果）
   var all = document.querySelectorAll('.think[data-box]');
@@ -1119,6 +1141,7 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
   // 换会话（首条消息变了）→ 清空思考展开/跳转状态，避免旧下标串味
   var firstKey = arr.length ? msgKey(arr[0]) : '';
   if(firstKey !== window.thinkFirstKey){
+    clearThinkJump();
     window.thinkFirstKey = firstKey;
     window.thinkUserOpen = {}; window.thinkUserClosed = {}; window.thinkJumped = {};
     window.thinkText = {}; window.thinkDone = {};
@@ -1144,6 +1167,10 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
   }
   if(scaleChanged) fitInlineMath(out);
   else for(var i=k;i<arr.length;i++) fitInlineMath(out.children[i]);
+  if(followQuestion && !followQuestion.isConnected){
+    followQuestion = null;
+    window.dshNoFollow();
+  }
   renderedKeys = keys;
   Array.from(out.children).forEach(function(bubble,idx){
     var locked=!!lockedSet[idx], selected=!locked && !!selectedSet[idx];
@@ -1158,11 +1185,9 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
   if(followQuestionIndex >= 0 && arr[followQuestionIndex]?.role === 'user'){
     if(window.dshClearQuoteJump) window.dshClearQuoteJump();
     if(window.dshClearQuoteReturn) window.dshClearQuoteReturn();
-    if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+    window.dshNoFollow();
     followQuestion = out.children[followQuestionIndex];
-    userForcedFollow = false;
     following = true;
-    touching = false;
     alignFollowUp(true);
   }
   // 思考刚结束 → 跳到「思考的结尾 + 正式答案的开头」（只跳一次，且不再被跟随逻辑拉回底部）
@@ -1170,11 +1195,13 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
   //   此时若把视图拉回思考块边界并置 following=false，答案就"消失"在屏幕下方了（用户反馈的真 bug）。
   if(pendingJumpIdx !== null){
     var jIdx = pendingJumpIdx; pendingJumpIdx = null;
-    if(!userForcedFollow && !followQuestion) setTimeout(function(){
+    clearThinkJump();
+    var el = out.children[jIdx];
+    if(el && !touching && !userForcedFollow && !followQuestion) delayedThinkJump = setTimeout(function(){
+      delayedThinkJump = null;
       try{
-        if(userForcedFollow || followQuestion || (window.dshQuoteJumpActive && window.dshQuoteJumpActive())) return;
-        var el = out.querySelector('.bubble[data-idx="'+jIdx+'"]');
-        if(!el) return;
+        if(!el.isConnected || touching || userForcedFollow || followQuestion ||
+          (window.dshQuoteJumpActive && window.dshQuoteJumpActive())) return;
         // 思考块折叠状态下没有 .thinkbody（或高度为 0）→ 回退成"滚到气泡顶部"，
         // 否则 getBoundingClientRect() 全 0 会把页面跳到错误位置
         var tb = el.querySelector('.thinkbody');
@@ -1182,8 +1209,7 @@ function renderMessages(arr, sel, labels, dark, scale, thinkPref, colors, compac
         var y = (tbRect && tbRect.height > 0)
               ? (tbRect.bottom + (window.scrollY || 0))
               : (el.getBoundingClientRect().top + (window.scrollY || 0));
-        following = false; touching = false;
-        if(scrollTopAnim){ cancelAnimationFrame(scrollTopAnim); scrollTopAnim = null; }
+        window.dshNoFollow();
         window.scrollTo(0, Math.max(0, Math.round(y - 8)));
       }catch(e){}
     }, 40);

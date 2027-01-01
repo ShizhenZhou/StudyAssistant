@@ -14,6 +14,19 @@ import org.junit.Test
  */
 class ConversationImagesTest {
 
+    @Test
+    fun recoversHistoryWithDamagedAttachments() {
+        val primary = byteArrayOf(1)
+        val extras = historyImageKeys("""[null,{},42,"corrupted!","AQ==","Ag==","A w=="]""")
+        val recovered = recoverHistoryImages("AQ==", primary, extras + "BA==")
+        assertEquals(listOf("AQ==", "Ag==", "Aw=="), recovered.keys.toList())
+        assertEquals(listOf(1, 2, 3), recovered.values.map { it.single().toInt() })
+
+        val brokenList = historyImageKeys("""["Ag==", """)
+        val fromMessages = recoverHistoryImages("AQ==", primary, brokenList + listOf("BA=="))
+        assertEquals(listOf("AQ==", "BA=="), fromMessages.keys.toList())
+    }
+
     /** 形状与 kotlinx 序列化 `ChatItem` 一致（题目气泡永远第 0 条） */
     private val twoImages =
         """[{"id":0,"role":"question","content":"求电容","images":["AAAABBBB","CCCCDDDD"],"thinking":null},""" +

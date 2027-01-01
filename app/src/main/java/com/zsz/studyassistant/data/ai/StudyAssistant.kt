@@ -217,28 +217,39 @@ object StudyAssistant {
             onUsage(resp.usage)
             val txt = resp.choices.firstOrNull()?.message?.content?.asText()
                 ?: return@runCatching null to emptyList()
-            val s = txt.indexOf('{')
-            val e = txt.lastIndexOf('}')
-            if (s < 0 || e <= s) return@runCatching null to emptyList()
-            val root = Json.parseToJsonElement(txt.substring(s, e + 1)).jsonObject
-            // ★ 键名同义容错：模型可能写 分类/科目/类别/学科，知识点/考点/标签/tags
-            fun pick(vararg keys: String) = keys.firstNotNullOfOrNull { k -> root[k] }
-            val catEl = pick("分类", "科目", "类别", "学科", "subject", "category")
-            val tagEl = pick("知识点", "考点", "标签", "tags", "knowledge")
-            val cat = catEl?.jsonPrimitive?.contentOrNull?.trim()
-                ?.removePrefix("新：")?.removePrefix("新:")?.trim()
-                ?.takeIf { it.isNotBlank() }
-            val tgs = (tagEl as? kotlinx.serialization.json.JsonArray)
-                ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
-                ?.filter { it.isNotBlank() }?.take(5)
-                ?: tagEl?.jsonPrimitive?.contentOrNull
-                    ?.split('、', '，', ',')?.map { it.trim() }?.filter { it.isNotBlank() }?.take(5)
-                ?: emptyList()
-            (if (needCategory) cat else null) to (if (needTags) tgs else emptyList())
+            parseClassificationReply(txt, needCategory, needTags)
         }.getOrElse { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
             null to emptyList()
         }
+    }
+
+    internal fun parseClassificationReply(text: String, needCategory: Boolean = true,
+                                          needTags: Boolean = true): Pair<String?, List<String>> {
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        if (start < 0 || end <= start) return null to emptyList()
+        val root = try {
+            Json.parseToJsonElement(text.substring(start, end + 1)) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: return null to emptyList()
+        fun JsonElement?.string(): String? =
+            (this as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+        val category = if (needCategory) {
+            listOf("分类", "科目", "类别", "学科", "subject", "category").firstNotNullOfOrNull { key ->
+                root[key].string()?.removePrefix("新：")?.removePrefix("新:")?.trim()?.takeIf { it.isNotEmpty() }
+            }
+        } else null
+        val tags = if (needTags) {
+            listOf("知识点", "考点", "标签", "tags", "knowledge").firstNotNullOfOrNull { key ->
+                val value = root[key]
+                val parts = (value as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it.string() }
+                    ?: value.string()?.split('、', '，', ',')?.map(String::trim).orEmpty()
+                parts.filter(String::isNotEmpty).distinct().take(5).takeIf { it.isNotEmpty() }
+            }.orEmpty()
+        } else emptyList()
+        return category to tags
     }
 
     /** 追问等场景：文字 + 1~3 张图 → 视觉模型 user 消息（多图 image_url） */

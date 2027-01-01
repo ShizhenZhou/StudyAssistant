@@ -10,6 +10,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CloseoutSafetyTest {
+    @Test fun classificationPreservesValidFieldsInAMixedReply() {
+        assertEquals("物理" to listOf("电场", "电势"), StudyAssistant.parseClassificationReply(
+            """{"分类":null,"subject":"新：物理","知识点":[null,{"name":"忽略"},"电场",12,"电场","电势"]}"""))
+        assertEquals("物理" to emptyList<String>(), StudyAssistant.parseClassificationReply(
+            """{"分类":"物理","知识点":{"malformed":true}}"""))
+        assertEquals(null to listOf("电场"), StudyAssistant.parseClassificationReply(
+            """{"分类":"物理","知识点":"电场"}""", needCategory = false))
+    }
+
     @Test fun verdictNegationsAndMachineTagsDoNotInvertReviewGrades() {
         assertEquals(2,GradeVerdict.suggestion("正确，未发现错误"))
         assertEquals(0,GradeVerdict.suggestion("Incorrect. Fix the sign."))

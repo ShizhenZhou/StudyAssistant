@@ -64,6 +64,12 @@ AGP **9.5.3**, Gradle wrapper **9.9.4**, JDK **25** · KSP **2.3.16**; compileSd
 ## Version history
 
 
+### v0.7.9.5
+
+- ⬆️ Follow-up questions now scroll smoothly into position. Manual scrolling interrupts the animation, and the answer continues below.
+- 🛠️ Older history entries open even when optional image data is damaged. Valid AI subject and tag suggestions are retained when other fields are malformed.
+- 📌 `versionCode` **171**.
+
 ### v0.7.9.4
 
 - 💬 Fixed horizontal and vertical overflow in conversations. After a follow-up is sent, the view aligns with the top of its question bubble and stays there as the answer streams.
